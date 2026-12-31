@@ -27,8 +27,8 @@ pub struct PlayerPage {
     elapsed: gtk::Label,
     remaining: gtk::Label,
     total: gtk::Label,
-    back: gtk::Button,
-    forward: gtk::Button,
+    pub skips: [gtk::Button; 2],
+    pub volume: Volume,
     speed: gtk::MenuButton,
     speed_now: gtk::Label,
     sleep: gtk::MenuButton,
@@ -46,6 +46,65 @@ pub struct PlayerPage {
 pub fn play_button() -> gtk::Button {
     let button = gtk::Button::builder().icon_name("media-playback-start-symbolic").action_name("app.play").tooltip_text("Play");
     button.css_classes(["play"]).build()
+}
+
+/// A button that mutes, and a slider. The mouse wheel works on both.
+pub struct Volume {
+    pub all: gtk::Box,
+    mute: gtk::Button,
+    slider: gtk::Scale,
+}
+
+impl Volume {
+    pub fn new() -> Self {
+        let mute = gtk::Button::builder().action_name("app.mute").css_classes(["flat"]).build();
+        let slider = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
+        slider.set_draw_value(false);
+        slider.set_width_request(96);
+        slider.add_css_class("level");
+        slider.set_tooltip_text(Some("Volume"));
+        slider.update_property(&[gtk::accessible::Property::Label("Volume")]);
+        slider.connect_change_value(|_, _, value| {
+            app().set_volume(value);
+            glib::Propagation::Stop
+        });
+        let all = gtk::Box::builder().spacing(4).valign(gtk::Align::Center).css_classes(["volume"]).build();
+        all.append(&mute);
+        all.append(&slider);
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        wheel.set_propagation_phase(gtk::PropagationPhase::Capture); // the slider would go the other way
+        wheel.connect_scroll(|wheel, _, down| {
+            // A wheel counts notches, a touchpad counts pixels.
+            let step = if wheel.unit() == gdk::ScrollUnit::Surface { 0.25 } else { 5.0 };
+            app().change_volume(-step * down);
+            glib::Propagation::Stop
+        });
+        all.add_controller(wheel);
+        Volume { all, mute, slider }
+    }
+
+    #[cfg(test)]
+    pub fn shown(&self) -> f64 {
+        self.slider.value()
+    }
+
+    pub fn show(&self, volume: f64) {
+        self.slider.set_value(volume);
+        self.slider.update_property(&[gtk::accessible::Property::ValueText(&format!("{volume:.0}%"))]);
+        let level = match volume {
+            0.0 => "muted",
+            ..34.0 => "low",
+            ..67.0 => "medium",
+            _ => "high",
+        };
+        self.mute.set_icon_name(&format!("audio-volume-{level}-symbolic"));
+        self.mute.set_tooltip_text(Some(if volume == 0.0 { "Unmute" } else { "Mute" }));
+    }
+}
+
+/// The buttons that skip back and forward.
+pub fn skip_buttons() -> [gtk::Button; 2] {
+    [text_button("Skip back", "app.back"), text_button("Skip forward", "app.forward")]
 }
 
 fn text_button(tooltip: &str, action: &str) -> gtk::Button {
@@ -105,13 +164,12 @@ impl PlayerPage {
         times.append(&remaining);
 
         let play = play_button();
-        let back = text_button("Skip back", "app.back");
-        let forward = text_button("Skip forward", "app.forward");
+        let skips = skip_buttons();
         let controls = gtk::Box::builder().spacing(8).margin_top(12).css_classes(["controls"]).build();
         controls.append(&icon_button("media-skip-backward-symbolic", "Previous chapter", "app.previous-chapter"));
-        controls.append(&back);
+        controls.append(&skips[0]);
         controls.append(&play);
-        controls.append(&forward);
+        controls.append(&skips[1]);
         controls.append(&icon_button("media-skip-forward-symbolic", "Next chapter", "app.next-chapter"));
 
         let speed_now = gtk::Label::builder().width_chars(5).css_classes(["chapter", "numbers"]).build();
@@ -125,7 +183,12 @@ impl PlayerPage {
         tools.append(&sleep);
         tools.append(&mark);
         let total = left("", &["dim", "numbers"]);
-        total.set_margin_top(8);
+        total.set_wrap(true);
+        total.set_hexpand(true);
+        let volume = Volume::new();
+        let below = gtk::Box::builder().spacing(12).margin_top(4).build();
+        below.append(&total);
+        below.append(&volume.all);
 
         let info = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
         for widget in [title.upcast_ref::<gtk::Widget>(), byline.upcast_ref(), chapter.upcast_ref(), slider.upcast_ref()] {
@@ -134,7 +197,7 @@ impl PlayerPage {
         info.append(&times);
         info.append(&controls);
         info.append(&tools);
-        info.append(&total);
+        info.append(&below);
 
         let model = gtk::StringList::new(&[]);
         let selected = gtk::SingleSelection::builder().model(&model).autoselect(false).can_unselect(true).build();
@@ -191,8 +254,8 @@ impl PlayerPage {
             elapsed,
             remaining,
             total,
-            back,
-            forward,
+            skips,
+            volume,
             speed,
             speed_now,
             sleep,
@@ -222,13 +285,6 @@ impl PlayerPage {
         self.book.replace(Some(book.clone()));
         let titles: Vec<&str> = book.chapters.iter().map(|c| c.title.as_str()).collect();
         self.model.splice(0, self.model.n_items(), &titles);
-    }
-
-    pub fn show_skips(&self, back_s: i64, forward_s: i64) {
-        self.back.set_label(&format!("−{back_s}"));
-        self.forward.set_label(&format!("+{forward_s}"));
-        self.back.update_property(&[gtk::accessible::Property::Label(&format!("Back {back_s} seconds"))]);
-        self.forward.update_property(&[gtk::accessible::Property::Label(&format!("Forward {forward_s} seconds"))]);
     }
 
     pub fn show_place(&self, p: &Playback) {

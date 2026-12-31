@@ -2,6 +2,7 @@
 
 use crate::app;
 use crate::book_cell::BookCell;
+use crate::player_page::{Volume, play_button, skip_buttons};
 use crate::text::length;
 use adw::prelude::*;
 use audo_core::{Entry, Shelf, search};
@@ -46,6 +47,8 @@ pub struct Bar {
     pub place: gtk::Label,
     pub progress: gtk::ProgressBar,
     pub play: gtk::Button,
+    pub skips: [gtk::Button; 2],
+    pub volume: Volume,
 }
 
 const SORTS: [&str; 4] = ["Title", "Author", "Recent", "Length"];
@@ -90,14 +93,17 @@ impl Bar {
         inside.append(&progress);
         let open =
             gtk::Button::builder().child(&inside).hexpand(true).action_name("app.show-player").css_classes(["flat", "open"]);
-        let play = crate::player_page::play_button();
-        play.set_valign(gtk::Align::Center);
-        play.set_margin_end(32);
-        let row = gtk::Box::builder().spacing(24).css_classes(["bar", "field"]).build();
+        let play = play_button();
+        let (skips, volume) = (skip_buttons(), Volume::new());
+        let row = gtk::Box::builder().spacing(8).css_classes(["bar", "field"]).build();
         row.append(&open.tooltip_text("Open the player").build());
-        row.append(&play);
+        for button in [&skips[0], &play, &skips[1]] {
+            button.set_valign(gtk::Align::Center);
+            row.append(button);
+        }
+        row.append(&volume.all);
         let revealer = gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::SlideUp).build();
-        Bar { revealer, cover, title, place, progress, play }
+        Bar { revealer, cover, title, place, progress, play, skips, volume }
     }
 }
 

@@ -112,7 +112,8 @@ impl App {
         let lib = Library::open(&db)?;
         // For running it where nobody should hear it.
         let ao = std::env::var("AUDO_AO").ok();
-        let playback = Playback::new(ao.as_deref(), &[])?;
+        let mut playback = Playback::new(ao.as_deref(), &[])?;
+        playback.set_volume(lib.setting("volume").and_then(|v| v.parse().ok()).unwrap_or(100.0));
 
         theme::start();
         let (library, player) = (LibraryPage::new(), PlayerPage::new());
@@ -151,7 +152,11 @@ impl App {
         self.keys();
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 760sp").unwrap());
         narrow.add_setter(&self.library.top, "orientation", Some(&gtk::Orientation::Vertical.to_value()));
-        narrow.add_setter(&self.library.bar.progress, "visible", Some(&false.to_value()));
+        let bar = &self.library.bar;
+        for hidden in [bar.progress.upcast_ref::<gtk::Widget>(), bar.skips[0].upcast_ref(), bar.skips[1].upcast_ref()] {
+            narrow.add_setter(hidden, "visible", Some(&false.to_value()));
+        }
+        narrow.add_setter(&bar.volume.all, "visible", Some(&false.to_value()));
         narrow.add_setter(&self.player.layouts, "layout-name", Some(&"narrow".to_value()));
         let window = self.window.downgrade();
         narrow.connect_apply(move |_| window.upgrade().unwrap().add_css_class("narrow"));
@@ -173,6 +178,7 @@ impl App {
 
         mpris::start();
         self.show_skips();
+        self.show_volume();
         self.refresh();
         let last = self.entries.borrow().iter().filter(|e| !e.missing && !e.finished).max_by_key(|e| e.last_played).cloned();
         if let Some(entry) = last.filter(|e| e.last_played.is_some()) {
@@ -182,6 +188,7 @@ impl App {
             let app = app();
             let size = format!("{}x{}", window.default_width(), window.default_height());
             let _ = app.lib.set_setting("window", Some(&size));
+            let _ = app.lib.set_setting("volume", Some(&format!("{:.0}", app.playback.borrow().volume_to_keep())));
             if app.account().is_none() || app.cloud.leaving.replace(true) {
                 return glib::Propagation::Proceed;
             }
@@ -223,6 +230,12 @@ impl App {
         add("next-chapter", |a| a.with(|p, lib| p.skip_chapter(lib, true)));
         add("slower", |a| a.with(|p, lib| p.set_speed(lib, p.speed() - 0.05)));
         add("faster", |a| a.with(|p, lib| p.set_speed(lib, p.speed() + 0.05)));
+        add("quieter", |a| a.change_volume(-5.0));
+        add("louder", |a| a.change_volume(5.0));
+        add("mute", |a| {
+            a.playback.borrow_mut().toggle_mute();
+            a.show_volume();
+        });
         add("bookmark", |a| a.add_bookmark());
         add("show-player", |a| a.show_player());
         add("search", |a| {
@@ -270,7 +283,13 @@ impl App {
             {
                 return glib::Propagation::Proceed;
             }
+            let in_player = app().nav.visible_page_tag().as_deref() == Some("player"); // elsewhere, arrows walk around
             let action = match key.to_lower() {
+                gdk::Key::Up if in_player => "app.louder",
+                gdk::Key::Down if in_player => "app.quieter",
+                gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => "app.louder",
+                gdk::Key::minus | gdk::Key::KP_Subtract => "app.quieter",
+                gdk::Key::m => "app.mute",
                 gdk::Key::space => "app.play",
                 gdk::Key::Left => "app.back",
                 gdk::Key::Right => "app.forward",
@@ -383,8 +402,31 @@ impl App {
     }
 
     pub fn show_skips(&self) {
-        let (back, forward) = self.skips();
-        self.player.show_skips(back, forward);
+        let (back_s, forward_s) = self.skips();
+        for [back, forward] in [&self.player.skips, &self.library.bar.skips] {
+            back.set_label(&format!("−{back_s}"));
+            forward.set_label(&format!("+{forward_s}"));
+            back.update_property(&[gtk::accessible::Property::Label(&format!("Back {back_s} seconds"))]);
+            forward.update_property(&[gtk::accessible::Property::Label(&format!("Forward {forward_s} seconds"))]);
+        }
+    }
+
+    /// From 0 to 100.
+    pub fn set_volume(&self, to: f64) {
+        self.playback.borrow_mut().set_volume(to);
+        self.show_volume();
+    }
+
+    pub fn change_volume(&self, by: f64) {
+        let now = self.playback.borrow().volume();
+        self.set_volume(now + by);
+    }
+
+    fn show_volume(&self) {
+        let volume = self.playback.borrow().volume();
+        self.player.volume.show(volume);
+        self.library.bar.volume.show(volume);
+        mpris::changed();
     }
 
     fn show_player(&self) {

@@ -23,7 +23,7 @@ const INTERFACES: &str = r#"<node>
   <method name="OpenUri"><arg name="Uri" type="s" direction="in"/></method>
   <signal name="Seeked"><arg name="Position" type="x"/></signal>
   <property name="PlaybackStatus" type="s" access="read"/><property name="Rate" type="d" access="readwrite"/>
-  <property name="Metadata" type="a{sv}" access="read"/><property name="Volume" type="d" access="read"/>
+  <property name="Metadata" type="a{sv}" access="read"/><property name="Volume" type="d" access="readwrite"/>
   <property name="Position" type="x" access="read"/>
   <property name="MinimumRate" type="d" access="read"/><property name="MaximumRate" type="d" access="read"/>
   <property name="CanGoNext" type="b" access="read"/><property name="CanGoPrevious" type="b" access="read"/>
@@ -55,8 +55,11 @@ pub fn start() {
                     })
                     .property(|_, _, _, _, name| property(name))
                     .set_property(|_, _, _, _, name, value| {
-                        let Some(speed) = value.get::<f64>().filter(|s| name == "Rate" && *s > 0.0) else { return false };
-                        app().with(|p, lib| p.set_speed(lib, speed));
+                        match (name, value.get::<f64>()) {
+                            ("Rate", Some(speed)) if speed > 0.0 => app().with(|p, lib| p.set_speed(lib, speed)),
+                            ("Volume", Some(volume)) => app().set_volume((volume * 100.0).max(0.0)),
+                            _ => return false,
+                        }
                         true
                     });
                 if let Err(e) = object.build() {
@@ -153,7 +156,7 @@ fn property(name: &str) -> Variant {
         "Rate" => playback.speed().to_variant(),
         "MinimumRate" => 0.5.to_variant(),
         "MaximumRate" => 3.5.to_variant(),
-        "Volume" => 1.0.to_variant(),
+        "Volume" => (playback.volume() / 100.0).to_variant(),
         "Position" => (playback.position() as i64 * 1000).to_variant(),
         "CanQuit" | "CanRaise" | "CanControl" => true.to_variant(),
         _ => playback.book().is_some().to_variant(), // CanPlay and the like
@@ -164,7 +167,7 @@ fn property(name: &str) -> Variant {
 pub fn changed() {
     let Some(bus) = BUS.with_borrow(|b| b.clone()) else { return };
     let dict = VariantDict::new(None);
-    for name in ["PlaybackStatus", "Rate", "Metadata", "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", "CanSeek"] {
+    for name in ["PlaybackStatus", "Rate", "Volume", "Metadata", "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", "CanSeek"] {
         dict.insert_value(name, &property(name));
     }
     let now = dict.end();

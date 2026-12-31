@@ -54,6 +54,11 @@ scale.place { padding: 8px 0; }
 scale.place highlight { transition: none; }
 scale.place slider { min-width: 4px; min-height: 24px; border-radius: 0; margin: -6px 0; background: var(--ink); box-shadow: none; }
 
+scale.level { padding: 8px 0; }
+scale.level trough { min-height: 4px; border: none; border-radius: 0; box-shadow: none; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+scale.level highlight { min-height: 4px; border: none; border-radius: 0; background: var(--ink); }
+scale.level slider { min-width: 4px; min-height: 16px; border-radius: 0; margin: -6px 0; background: var(--ink); box-shadow: none; }
+
 button.play { min-width: 76px; min-height: 76px; padding: 0; border-radius: 999px; background: var(--ink); color: var(--paper); }
 button.play:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
 button.play image { -gtk-icon-size: 30px; }
@@ -64,6 +69,9 @@ button.skip { min-width: 56px; min-height: 56px; padding: 0; border-radius: 999p
 .bar .art { background: none; }
 .bar button.play { min-width: 52px; min-height: 52px; }
 .bar button.play image { -gtk-icon-size: 22px; }
+.bar button.skip { min-width: 48px; min-height: 48px; font-size: 16px; }
+.bar .volume { margin-left: 8px; margin-right: 28px; }
+.narrow .bar button.play { margin-right: 24px; }
 
 .player headerbar { background: none; box-shadow: none; }
 .player headerbar button.back, .narrow .player headerbar { color: var(--on-field); }

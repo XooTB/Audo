@@ -265,6 +265,8 @@ pub fn shortcuts() {
         ("P  N", "Previous or next chapter"),
         ("[  ]", "Slower or faster"),
         ("B", "Bookmark"),
+        ("−  +", "Quieter or louder, in the player also ↓ ↑"),
+        ("M", "Mute"),
         ("Ctrl F", "Search"),
         ("Ctrl ,", "Settings"),
         ("Ctrl Q", "Quit"),

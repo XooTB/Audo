@@ -108,6 +108,46 @@ fn speed_and_sleep_timer() {
     assert_eq!(again.speed(), 2.0);
 }
 
+/// How loud the sound is that comes out, not what the app believes.
+#[test]
+fn volume_and_mute() {
+    let dir = Folder::new();
+    three_files(&dir);
+    let loudest = |name: &str, set: fn(&mut Playback)| {
+        let (lib, book) = library(&dir.0);
+        let pcm = dir.path(name);
+        let more = [("ao-pcm-file", pcm.to_str().unwrap()), ("ao-pcm-waveheader", "no"), ("audio-format", "s16")];
+        let mut p = Playback::new(Some("pcm"), &more).unwrap();
+        p.open(&lib, book).unwrap();
+        set(&mut p);
+        p.play(&lib).unwrap();
+        until(&mut p, &lib, |_, u| u.stopped);
+        drop(p);
+        let sound = std::fs::read(&pcm).unwrap();
+        assert!(sound.len() > 100_000);
+        sound.as_chunks().0.iter().map(|b| i16::from_le_bytes(*b).unsigned_abs()).max().unwrap() as f64
+    };
+    let full = loudest("full", |_| {});
+    let half = loudest("half", |p| p.set_volume(50.0)) / full;
+    assert!(full > 1000.0 && (0.1..0.15).contains(&half), "ears hear an eighth as about half: {full}, {half}");
+    assert_eq!(loudest("muted", |p| p.toggle_mute()), 0.0);
+    let back = |p: &mut Playback| {
+        p.set_volume(50.0);
+        p.toggle_mute();
+        p.toggle_mute();
+    };
+    assert!((loudest("back", back) / full - half).abs() < 0.01);
+
+    let mut p = Playback::new(Some("null"), &[]).unwrap();
+    p.set_volume(3.0);
+    p.set_volume(-5.0);
+    assert_eq!(p.volume(), 0.0);
+    p.toggle_mute();
+    assert_eq!(p.volume(), 20.0, "coming back from silence is heard");
+    p.set_volume(900.0);
+    assert_eq!(p.volume(), 100.0);
+}
+
 #[test]
 fn the_last_moment_still_ends() {
     let dir = Folder::new();

@@ -28,6 +28,8 @@ pub struct Playback {
     position_ms: u64,
     playing: bool,
     speed: f64,
+    volume: f64,
+    muted: bool,
     listening: Option<Listening>,
     saved: Instant,
     sleep: Option<Sleep>,
@@ -109,6 +111,8 @@ impl Playback {
             position_ms: 0,
             playing: false,
             speed: 1.0,
+            volume: 100.0,
+            muted: false,
             listening: None,
             saved: now,
             sleep: None,
@@ -141,6 +145,32 @@ impl Playback {
 
     pub fn sleep(&self) -> Option<Sleep> {
         self.sleep
+    }
+
+    /// 0 to 100, which is as loud as the file. 0 while muted.
+    pub fn volume(&self) -> f64 {
+        if self.muted { 0.0 } else { self.volume }
+    }
+
+    /// The volume to start with the next time, which is never silent.
+    pub fn volume_to_keep(&self) -> f64 {
+        self.volume
+    }
+
+    pub fn set_volume(&mut self, to: f64) {
+        self.muted = to <= 0.0;
+        // Going back from silence has to be heard.
+        self.volume = if self.muted { self.volume.max(20.0) } else { to.min(100.0) };
+        self.fade(1.0);
+    }
+
+    pub fn toggle_mute(&mut self) {
+        self.muted = !self.muted;
+        self.fade(1.0);
+    }
+
+    fn fade(&self, part: f64) {
+        self.mpv.set("volume", &format!("{:.1}", self.volume() * part));
     }
 
     /// Why your place can't be saved, once.
@@ -188,7 +218,7 @@ impl Playback {
         if self.first.is_none() || self.mpv.idle() || start != self.position_ms {
             self.go(start)?;
         }
-        self.mpv.set("volume", "100");
+        self.fade(1.0);
         self.mpv.set("pause", "no");
         self.playing = true;
         Ok(())
@@ -212,7 +242,7 @@ impl Playback {
         } else if !self.playing {
             self.picked = self.saving.check(lib.pick(self.picked.take(), book, to));
         }
-        self.mpv.set("volume", "100"); // the sleep timer may have been fading
+        self.fade(1.0); // the sleep timer may have been fading
         if matches!(self.sleep, Some(Sleep::Chapter(_))) {
             self.sleep = Some(Sleep::Chapter(book.chapter_end(book.chapter_at(to))));
         }
@@ -248,7 +278,7 @@ impl Playback {
 
     pub fn set_sleep(&mut self, sleep: Option<Sleep>) {
         self.sleep = sleep;
-        self.mpv.set("volume", "100");
+        self.fade(1.0);
     }
 
     pub fn sleep_at_chapter_end(&mut self) {
@@ -333,7 +363,7 @@ impl Playback {
         };
         if left > 0.0 {
             if left < FADE_MS {
-                self.mpv.set("volume", &format!("{:.1}", 100.0 * left / FADE_MS));
+                self.fade(left / FADE_MS);
             }
             return Ok(false);
         }

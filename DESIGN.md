@@ -132,6 +132,7 @@ This runs on the device, against the list of books already in your account.
 |---|---|
 | Skip | 15 s back, 30 s forward, adjustable |
 | Speed | 0.5x to 3.5x in steps of 0.05, remembered per book |
+| Volume, on computers | Slider and mute in the player and the bottom bar, mouse wheel, keys, and the desktop's own controls. Up to 100%, remembered per computer. Phones use their volume buttons |
 | Rewind after a pause | None under 1 min, 5 s after 1 min, 15 s after 1 h, 30 s after a day |
 | Finished | Under 1 minute left, or marked by hand |
 | Language | English, with text kept translatable |
@@ -141,7 +142,7 @@ This runs on the device, against the list of books already in your account.
 **Look:** strict grid, big left-aligned type, no shadows or gradients, light and dark. One open-licensed typeface is shipped in all three apps so they read as one product. Standard platform navigation and controls sit underneath.
 
 - **One field of colour.** It belongs to the open book: half of the player, and the band at the bottom of the library. It takes the cover's main hue, toned down, with light or dark words on it, whichever reads better. Grey covers get a grey field. Everything else is ink on paper, buttons and switches included.
-- **Player:** the cover on its field, then a big title, a ticked progress line that fills up solid, a round play button, and chapters as plain lines. The current one is bold.
+- **Player:** the cover on its field, then a big title, a ticked progress line that fills up solid, a round play button, and chapters as plain lines. The current one is bold. Volume sits at the right end, below the buttons.
 - **Library:** sections and shelves are big words along the top, and the covers get the full width. No sidebar, no boxes.
 - **In a narrow window** the same parts stand one above the other.
 

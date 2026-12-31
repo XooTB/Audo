@@ -279,6 +279,22 @@ fn walkthrough() {
         assert!(press(&app.library.grid, gdk::Key::space));
         assert!(!app.playback.borrow().playing());
 
+        // Volume: keys, the desktop's controls, and both sliders show the same.
+        let volume = || app.playback.borrow().volume();
+        assert!(press(&app.window, gdk::Key::minus) && press(&app.window, gdk::Key::minus));
+        assert_eq!(volume(), 90.0);
+        assert!(press(&app.window, gdk::Key::m));
+        assert_eq!(volume(), 0.0);
+        assert!(press(&app.window, gdk::Key::m));
+        assert!(!press(&app.window, gdk::Key::Down), "arrows walk through the library");
+        act("show-player");
+        assert!(press(&app.window, gdk::Key::Down));
+        assert_eq!(volume(), 85.0);
+        let half = Some((PLAYER, "Volume", 0.5.to_variant()).to_variant());
+        call("org.freedesktop.DBus.Properties", "Set", half).await;
+        assert_eq!((volume(), app.player.volume.shown(), app.library.bar.volume.shown()), (50.0, 50.0, 50.0));
+        act("search");
+
         act("stats");
         until("the statistics", || find("The last 30 days").is_some()).await;
         shot("7-statistics").await;
@@ -294,6 +310,7 @@ fn walkthrough() {
         app.window.unmaximize();
         app.window.set_default_size(400, 780);
         until("narrow", || app.window.has_css_class("narrow")).await;
+        wait(1000).await;
         shot("9-narrow-library").await;
         act("show-player");
         shot("10-narrow-player").await;
