@@ -76,7 +76,7 @@ impl Library {
         let small = cover(&book)
             .and_then(|c| decode(&c))
             .map(|image| image::DynamicImage::from(image).resize_to_fill(THUMB, THUMB, FilterType::Triangle).into_rgb8());
-        if small.is_none() && std::fs::File::open(&book.files[0].path).is_err() {
+        if small.is_none() && crate::disk::open(&book.files[0].path).is_err() {
             return Ok(None); // the disk is away, so nobody knows
         }
         let color = small.as_ref().and_then(color);

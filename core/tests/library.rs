@@ -1,7 +1,7 @@
 //! Scans folders of generated books and checks grouping, order, covers, and what survives a rescan.
 
 mod common;
-use audo_core::{Accuracy, Book, Library, cover, search};
+use audo_core::{Accuracy, Book, Disk, Item, Library, cover, reach, search};
 use common::{Folder, Make};
 use std::path::Path;
 
@@ -378,4 +378,50 @@ fn a_library_from_an_older_version() {
     assert_eq!(books(&lib), std::slice::from_ref(&book));
     assert_eq!(lib.resume(&book).unwrap().unwrap().position_ms, 1500);
     lib.thumb(&book.audio_id).unwrap();
+}
+
+/// Android's way to files. Here the address simply holds the real path.
+struct Addresses;
+
+impl Disk for Addresses {
+    fn list(&self, folder: &str) -> std::io::Result<Vec<Item>> {
+        let item = |e: std::fs::DirEntry| {
+            let m = e.metadata().unwrap();
+            Item { name: e.file_name(), folder: m.is_dir(), stat: Some((m.len() as i64, 1)) }
+        };
+        Ok(std::fs::read_dir(real(folder))?.flatten().map(item).collect())
+    }
+
+    fn open(&self, path: &str) -> std::io::Result<std::fs::File> {
+        std::fs::File::open(real(path))
+    }
+}
+
+fn real(address: &str) -> &str {
+    address.strip_prefix("content://test").unwrap()
+}
+
+#[test]
+fn addresses_instead_of_paths() {
+    let dir = Folder::new();
+    for (name, tone) in [("Dune/CD 1/01.mp3", 1), ("Dune/CD 1/02.mp3", 2), ("Dune/CD 2/01.mp3", 3), ("Emma.mp3", 4)] {
+        mp3(&dir, name, tone, &[]);
+    }
+    let picture = image::RgbImage::from_pixel(40, 40, image::Rgb([200, 30, 30]));
+    picture.save(dir.path("Dune/cover.png")).unwrap();
+    let normal = library(&dir.0);
+
+    reach(Box::new(Addresses));
+    let root = format!("content://test{}", dir.0.display());
+    let mut lib = Library::in_memory().unwrap();
+    lib.add_folder(Path::new(&root)).unwrap();
+    let scan = lib.rescan().unwrap();
+    assert_eq!((scan.files_read, scan.books, scan.unreadable.len()), (4, 2, 0));
+    assert_eq!(lib.entries().unwrap(), normal.entries().unwrap());
+    for (book, same) in books(&lib).iter().zip(books(&normal)) {
+        assert_eq!((&book.title, &book.chapters), (&same.title, &same.chapters));
+        assert!(book.files.iter().all(|f| f.path.to_str().unwrap().starts_with(&root)));
+        assert_eq!(lib.thumb(&book.audio_id).unwrap().is_some(), book.title == "Dune");
+    }
+    assert!(!lib.rescan().unwrap().changed);
 }

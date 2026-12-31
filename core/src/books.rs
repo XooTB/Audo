@@ -1,6 +1,7 @@
 //! Turns a pile of files into books, each with its files in order and one list of chapters.
 //! The rules are in DESIGN.md, section 3.
 
+use crate::disk;
 use crate::file::embedded_cover;
 use crate::{Chapter, Copy, FileInfo};
 use serde::{Deserialize, Serialize};
@@ -43,8 +44,8 @@ impl Book {
 }
 
 pub fn cover(book: &Book) -> Option<Vec<u8>> {
-    let inside = std::fs::File::open(&book.files[0].path).ok().and_then(embedded_cover);
-    inside.or_else(|| book.images.iter().find_map(|path| std::fs::read(path).ok()))
+    let inside = disk::open(&book.files[0].path).ok().and_then(embedded_cover);
+    inside.or_else(|| book.images.iter().find_map(|path| disk::read(path).ok()))
 }
 
 type File = (PathBuf, FileInfo);

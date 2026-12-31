@@ -4,7 +4,7 @@ use crate::books::natural;
 use crate::books::{Book, extension, group};
 use crate::history::{Finished, newest};
 use crate::matching::replaces;
-use crate::{Copy, FileInfo, Result, Session, Verdict, art, compare, lookup, read_file, records, sync};
+use crate::{Copy, FileInfo, Result, Session, Verdict, art, compare, disk, lookup, read_file, records, sync};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -13,7 +13,6 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::UNIX_EPOCH;
 
 /// Raise when `read_file` or `group` starts giving different answers, so everything is read again.
 const READER: i64 = 3;
@@ -119,7 +118,7 @@ impl Library {
     }
 
     pub fn add_folder(&self, path: &Path) -> Result<()> {
-        let path = path.canonicalize()?;
+        let path = if disk::address(path).is_some() { path.to_path_buf() } else { path.canonicalize()? };
         self.db.execute("INSERT OR IGNORE INTO folder (path) VALUES (?)", [text(&path)?])?;
         Ok(())
     }
@@ -522,7 +521,7 @@ fn title_order() {
 /// One at a time: reading several at once makes a hard disk more than twice as slow,
 /// and saves an SSD a few seconds on the first scan only.
 fn read(path: &Path) -> (std::result::Result<FileInfo, String>, bool) {
-    let file = match fs::File::open(path) {
+    let file = match disk::open(path) {
         Ok(file) => file,
         Err(e) => return (Err(e.to_string()), false),
     };
@@ -555,13 +554,13 @@ impl Seek for Honest<'_> {
 }
 
 fn walk(dir: &Path, audio: &mut Vec<OnDisk>, images: &mut Vec<PathBuf>, unreadable: &mut Vec<(PathBuf, String)>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
+    let items = match disk::list(dir) {
+        Ok(items) => items,
         Err(e) => return unreadable.push((dir.into(), e.to_string())),
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+    for item in items {
+        let path = dir.join(&item.name);
+        let Some(name) = item.name.to_str() else {
             unreadable.push((path, "the file name is not valid text".into()));
             continue;
         };
@@ -569,18 +568,13 @@ fn walk(dir: &Path, audio: &mut Vec<OnDisk>, images: &mut Vec<PathBuf>, unreadab
             continue; // hidden, or a Windows system folder
         }
         let ext = extension(&path);
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
+        if item.folder {
             walk(&path, audio, images, unreadable);
         } else if IMAGES.contains(&ext.as_str()) {
             images.push(path);
         } else if AUDIO.contains(&ext.as_str()) {
-            match fs::metadata(&path) {
-                Ok(m) => {
-                    let modified =
-                        m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as i64);
-                    audio.push(OnDisk { path, size: m.len() as i64, modified });
-                }
+            match item.stat.map_or_else(|| disk::stat(&path), Ok) {
+                Ok((size, modified)) => audio.push(OnDisk { path, size, modified }),
                 Err(e) => unreadable.push((path, e.to_string())),
             }
         }

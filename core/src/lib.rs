@@ -4,6 +4,7 @@
 mod art;
 mod audio_id;
 mod books;
+mod disk;
 mod file;
 mod frames;
 mod history;
@@ -17,6 +18,7 @@ mod sync;
 
 pub use art::{Picture, Rgb, Thumb, picture, words_on};
 pub use books::{Book, BookFile, cover};
+pub use disk::{Disk, Item, reach};
 pub use file::{FileInfo, read_file};
 pub use history::{Bookmark, Listening, Resume, Session, Shelf, Stats, rewind_after};
 pub use library::{Entry, Library, Scan};
