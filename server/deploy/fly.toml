@@ -4,7 +4,7 @@
 #                          AUDO_MAIL_FROM=…, AUDO_GOOGLE_ID=…, AUDO_GOOGLE_SECRET=…
 #   fly deploy --ha=false --config server/deploy/fly.toml
 app = "fill-in"
-primary_region = "fra" # the same place as the database, which is asked several times for every sync
+primary_region = "sin" # the same place as the database, which is asked several times for every sync
 
 [build]
 dockerfile = "Dockerfile"

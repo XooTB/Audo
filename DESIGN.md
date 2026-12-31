@@ -104,7 +104,7 @@ This runs on the device, against the list of books already in your account.
 
 ## 6. Server
 
-- One Rust program on one small Fly VM, and a Postgres database at Neon in the same region. The VM keeps nothing. Each device has its own SQLite file, as it has to work without a network.
+- One Rust program on one small Fly VM, and a Postgres database at Neon, both in Singapore. The VM keeps nothing. Each device has its own SQLite file, as it has to work without a network.
 - **Backups:** Neon can take the database back to an earlier moment, on its free plan for only 6 hours. The devices have everything as well, and fill in what is missing afterwards. It does not go live until a restore has been tested.
 - **Encrypted** all the way to the database. The server refuses a remote one that can't.
 - **Size:** about 10 sessions a day at 200 bytes is roughly 0.7 MB per person per year before indexes. Neon's free 1 GB goes a long way. Its free computing time runs out first: it lasts for some 13 hours a day at the smallest size, and the database is awake while anybody has the app open.
