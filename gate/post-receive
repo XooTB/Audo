@@ -1,0 +1,4 @@
+#!/bin/sh
+# Copies accepted work to GitHub, once install.sh has been given the address.
+git config --get remote.github.url >/dev/null || exit 0
+exec git push --quiet --prune github '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'

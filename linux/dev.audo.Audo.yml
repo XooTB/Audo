@@ -1,0 +1,45 @@
+# Flatpak recipe. NOT BUILT YET: flatpak-builder wasn't on the machine this was written on.
+#   flatpak-builder --user --install --force-clean build linux/dev.audo.Audo.yml
+# To check on the first build: that M4B (AAC) plays, that the keychain works, how folders are named in the settings.
+id: dev.audo.Audo
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions: [org.freedesktop.Sdk.Extension.rust-stable]
+command: audo
+finish-args:
+  - --share=ipc
+  - --share=network # syncing
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --own-name=org.mpris.MediaPlayer2.audo
+  # Books come through the file chooser, which grants only the folder that was picked.
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+cleanup: [/include, /lib/pkgconfig, '*.a', '*.la']
+modules:
+  - name: libass
+    config-opts: [--disable-static]
+    sources:
+      - {type: git, url: 'https://github.com/libass/libass.git', tag: 0.17.4}
+  - name: libplacebo
+    buildsystem: meson
+    config-opts: [-Dvulkan=disabled, -Dopengl=disabled, -Dd3d11=disabled, -Ddemos=false, -Dtests=false]
+    sources:
+      - {type: git, url: 'https://code.videolan.org/videolan/libplacebo.git', tag: v7.351.0}
+  - name: mpv
+    buildsystem: meson
+    config-opts: [-Dlibmpv=true, -Dcplayer=false, -Dlua=disabled, -Djavascript=disabled, -Dbuild-date=false]
+    sources:
+      - {type: git, url: 'https://github.com/mpv-player/mpv.git', tag: v0.41.0}
+  - name: audo
+    buildsystem: simple
+    build-options:
+      build-args: [--share=network] # shortcut: Flathub wants a list of all crates instead, needed before publishing there
+    build-commands:
+      - cargo build --release --locked -p audo-linux
+      - PREFIX=/app sh linux/install.sh
+    sources:
+      - {type: dir, path: .., skip: [target, .git]}

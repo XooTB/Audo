@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.audo.Audo</id>
+  <name>Audo</name>
+  <summary>Listen to your audiobooks</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <developer id="dev.audo">
+    <name>XooTB</name>
+  </developer>
+  <description>
+    <p>A fast player for the audiobooks you own. Choose the folder they are in, and it finds the books, their chapters and covers. Your files stay where they are and are never changed.</p>
+    <ul>
+      <li>M4B, M4A, MP3, AAC, Opus, Ogg and FLAC, as one file or a folder of many</li>
+      <li>Speed for each book, sleep timer, bookmarks with notes, shelves and statistics</li>
+      <li>Keeps your place on all your devices, if you want an account. Everything else works without one</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">dev.audo.Audo.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+</component>

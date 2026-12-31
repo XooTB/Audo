@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Audo
+GenericName=Audiobook Player
+Comment=Listen to your audiobooks and keep your place on every device
+Exec=audo
+Icon=dev.audo.Audo
+Terminal=false
+Categories=AudioVideo;Audio;Player;GTK;
+Keywords=audiobook;book;listen;m4b;chapter;
+StartupNotify=true

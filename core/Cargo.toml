@@ -1,0 +1,22 @@
+[package]
+name = "audo-core"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Reads, recognises and catalogues audiobooks, and keeps devices in step. No playback, no UI."
+
+[dependencies]
+blake3 = "1.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+lofty = "0.26"
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
+serde = { version = "1", features = ["derive"] }
+# Without float_roundtrip a place changes in the last digit each time it is read and written.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+unicode-normalization = "0.1"
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+audo-server = { path = "../server" }
+tokio = { version = "1", features = ["net", "rt-multi-thread"] }
+axum = { version = "0.8", default-features = false, features = ["tokio"] }

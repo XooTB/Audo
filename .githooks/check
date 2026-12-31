@@ -1,0 +1,42 @@
+#!/bin/sh
+# Refuses commits and tags that aren't purely the owner's. The rule is in AGENTS.md, section 1.
+# Usage: check local|gate, with "<old> <new> <ref>" lines on stdin.
+OWNER='XooTB <xo.ot2001@gmail.com>'
+AI='(^|[^a-z])(claude|anthropic|chatgpt|openai|codex|copilot)([^a-z]|$)'
+CREDIT='co-?authored|(assisted|generated|made)-(by|with) *:|generated (with|by) (an? )?(ai|llm)([^a-z]|$)|🤖'
+export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
+
+refuse() { echo "REFUSED: $1 (AGENTS.md, section 1)" >&2; exit 1; }
+
+check_object() {
+  raw=$(git cat-file "$1" "$2") || refuse "cannot read $2"
+  ids=$(printf '%s\n' "$raw" | sed '/^$/q' | sed -nE 's/^(author|committer|tagger) (.*>) .*/\2/p' | sort -u)
+  [ "$ids" = "$OWNER" ] || refuse "$1 $2 is by '$ids', not '$OWNER'"
+  # File names such as CLAUDE.md and .claude/ may be mentioned.
+  if printf '%s\n' "$raw" | sed -E "s/CLAUDE\.md//g; s#(^|[ \"'\`(/])\.claude([^.a-z]|\$)#\1\2#g" | grep -aqiE "$AI|$CREDIT"; then
+    refuse "$1 $2 mentions an AI tool or a co-author"
+  fi
+}
+
+while read -r _ new ref; do
+  case $new in *[!0]*) ;; *) continue ;; esac   # deletion
+  case $new in *[!0-9a-f]*) continue ;; esac    # symbolic ref, points at a branch that is checked itself
+  case $1:$ref in
+    *:refs/heads/*|*:refs/tags/*|local:HEAD) ;;
+    gate:*) refuse "only branches and tags are accepted, not $ref" ;;
+    *) continue ;;
+  esac
+  if [ "$1" = gate ]; then
+    known=--all
+    if printf '%s\n' "$ref" | grep -qiE "$AI"; then refuse "$ref is named after an AI tool"; fi
+  else
+    known='--branches --tags'
+  fi
+  while [ "$(git cat-file -t "$new")" = tag ]; do
+    check_object tag "$new"
+    new=$(git cat-file tag "$new" | sed -n '1s/^object //p')
+  done
+  # shellcheck disable=SC2086
+  commits=$(git rev-list "$new" --not $known) || refuse "cannot list the commits of $ref"
+  for c in $commits; do check_object commit "$c"; done
+done

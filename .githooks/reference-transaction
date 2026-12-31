@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs on every branch, tag and HEAD update. Unlike commit-msg, --no-verify does not skip it.
+[ "$1" = prepared ] || exit 0
+exec "${0%/*}/check" local

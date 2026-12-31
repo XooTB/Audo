@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- A bookmark that plays. -->
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="#111"/>
+  <path d="M36 22H92V106L64 86L36 106Z" fill="#fff"/>
+  <path d="M53 36L81 53L53 70Z" fill="#111"/>
+</svg>

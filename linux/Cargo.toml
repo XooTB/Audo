@@ -1,0 +1,22 @@
+[package]
+name = "audo-linux"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[[bin]]
+name = "audo"
+path = "src/main.rs"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
+audo-core = { path = "../core" }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_16"] }
+libsecret = "0.9"
+pango = { version = "0.22", features = ["v1_56"] }
+
+[dev-dependencies]
+audo-server = { path = "../server" }
+axum = { version = "0.8", default-features = false, features = ["tokio"] }
+rusqlite = "0.44"
+tokio = { version = "1", features = ["net", "rt-multi-thread"] }
