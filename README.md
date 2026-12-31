@@ -44,7 +44,7 @@ AUDO_DB=postgres://… cargo run --release -p audo-server     # on 127.0.0.1:808
 ```
 
 Its settings are listed at the top of [main.rs](server/src/main.rs). Files for putting it online are in
-[server/deploy](server/deploy); they have not been used yet.
+[server/deploy](server/deploy).
 
 ## Tests
 

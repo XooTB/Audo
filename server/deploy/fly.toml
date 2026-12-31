@@ -1,11 +1,10 @@
-# Not in use yet. The app's name goes in twice below. Everything runs from the top folder:
-#   fly apps create NAME
-#   With the database's address in the clipboard (from Neon, without pooling), so that it is never shown or kept:
-#   wl-paste | grep -o "postgresql://[^'\" ]*" | sed 's/^/AUDO_DB=/' | fly secrets import --stage --app NAME
+# Everything runs from the top folder. To put a new version online:
 #   fly deploy --ha=false --config server/deploy/fly.toml
-# Later, in the same way: AUDO_SMTP and AUDO_MAIL_FROM (until then codes are in `fly logs`),
+# To change the database, with its address in the clipboard (from Neon, without pooling), so that it is never shown:
+#   wl-paste | grep -o "postgresql://[^'\" ]*" | sed 's/^/AUDO_DB=/' | fly secrets import --app audo
+# Still to come, in the same way: AUDO_SMTP and AUDO_MAIL_FROM (until then codes are in `fly logs`),
 # AUDO_GOOGLE_ID and AUDO_GOOGLE_SECRET.
-app = "fill-in"
+app = "audo"
 primary_region = "sin" # the same place as the database, which is asked several times for every sync
 
 [build]
@@ -13,7 +12,7 @@ dockerfile = "Dockerfile"
 ignorefile = "Dockerfile.dockerignore" # Fly doesn't find it by itself
 
 [env]
-AUDO_URL = "https://fill-in"
+AUDO_URL = "https://audo.fly.dev"
 AUDO_IP_HEADER = "fly-client-ip"
 
 [http_service]
