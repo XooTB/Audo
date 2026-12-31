@@ -1,13 +1,16 @@
-# Not in use yet. The app name, region and address are to be filled in by the owner. From the top folder:
-#   fly launch --no-deploy --copy-config --config server/deploy/fly.toml
-#   fly secrets import     and then, one on each line: AUDO_DB=… (from Neon, without pooling), AUDO_SMTP=…,
-#                          AUDO_MAIL_FROM=…, AUDO_GOOGLE_ID=…, AUDO_GOOGLE_SECRET=…
+# Not in use yet. The app's name goes in twice below. Everything runs from the top folder:
+#   fly apps create NAME
+#   With the database's address in the clipboard (from Neon, without pooling), so that it is never shown or kept:
+#   wl-paste | grep -o "postgresql://[^'\" ]*" | sed 's/^/AUDO_DB=/' | fly secrets import --stage --app NAME
 #   fly deploy --ha=false --config server/deploy/fly.toml
+# Later, in the same way: AUDO_SMTP and AUDO_MAIL_FROM (until then codes are in `fly logs`),
+# AUDO_GOOGLE_ID and AUDO_GOOGLE_SECRET.
 app = "fill-in"
 primary_region = "sin" # the same place as the database, which is asked several times for every sync
 
 [build]
 dockerfile = "Dockerfile"
+ignorefile = "Dockerfile.dockerignore" # Fly doesn't find it by itself
 
 [env]
 AUDO_URL = "https://fill-in"
