@@ -261,7 +261,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 
 **Known limits**
 - `.cue` files are ignored.
-- Searching 1,000 books takes 50 to 58 ms per key, right at its target. Nearly all of that is GTK drawing the covers.
+- Searching 1,000 books took 27 ms for the slowest key on 31 December 2026, on a fast desktop. A slow computer may miss the target of 50 ms: nearly all of it is GTK drawing the covers.
 - After a restore, devices that were signed out, old passwords and deleted accounts since the backup are back.
 - Anyone can use up the sign-in attempts for somebody else's address, and so keep that person from signing in for a while. Devices that are signed in don't notice.
 - The server doesn't cut off very slow connections by itself. Fly's proxy has to.
