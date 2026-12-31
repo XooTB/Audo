@@ -1,13 +1,13 @@
 //! A server of its own for every test, on this computer only: a new database, a mailer that keeps
 //! the mails, and something that answers like Google.
 
+use crate::db;
 use audo_server::{Config, google::Google, server, store::Store};
-use rusqlite::{Connection, types::Value as Cell};
+use postgres::Client;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -20,25 +20,29 @@ pub const PASSWORD: &str = "correct horse";
 /// The tests say with this where a visitor comes from, as a proxy would.
 pub const IP: &str = "x-test-ip";
 
-pub struct Folder(PathBuf);
+/// A new and empty one.
+pub struct Database(String);
 
-impl Folder {
-    pub fn new() -> Folder {
+impl Database {
+    pub fn new() -> Database {
         static COUNT: AtomicU32 = AtomicU32::new(0);
-        let name = format!("audo-server-test-{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed));
-        let path = std::env::temp_dir().join(name);
-        std::fs::create_dir(&path).unwrap();
-        Folder(path)
+        let name = format!("test_{}_{}", std::process::id(), COUNT.fetch_add(1, Relaxed));
+        db::make(&name);
+        Database(name)
     }
 
-    pub fn db(&self) -> PathBuf {
-        self.0.join("audo.db")
+    pub fn name(&self) -> &str {
+        &self.0
+    }
+
+    pub fn store(&self, cap: i64) -> Store {
+        Store::open(&db::address(&self.0), cap).unwrap()
     }
 }
 
-impl Drop for Folder {
+impl Drop for Database {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = db::open("postgres").batch_execute(&format!("DROP DATABASE {} WITH (FORCE)", self.0));
     }
 }
 
@@ -55,7 +59,7 @@ pub struct Site {
     agent: ureq::Agent,
     visitors: AtomicU32,
     running: Option<(oneshot::Sender<()>, JoinHandle<()>)>,
-    pub folder: Folder, // last, so that it goes when the server has stopped
+    pub database: Database, // last, so that it goes when the server has stopped
 }
 
 #[derive(Debug)]
@@ -89,13 +93,13 @@ impl Site {
     }
 
     pub fn with(cap: i64, ip_header: Option<&str>) -> Site {
-        let folder = Folder::new();
-        let store = Store::open(&folder.db(), cap).unwrap();
-        Site::start(folder, store, ip_header, false)
+        let database = Database::new();
+        let store = database.store(cap);
+        Site::start(database, store, ip_header, false)
     }
 
     /// With `hurry`, the server never waits: when it has nothing else to do, its clock jumps ahead.
-    pub fn start(folder: Folder, store: Store, ip_header: Option<&str>, hurry: bool) -> Site {
+    pub fn start(database: Database, store: Store, ip_header: Option<&str>, hurry: bool) -> Site {
         let mails = Shared::<Vec<(String, String)>>::default();
         let (claims, forms) = (Shared::<HashMap<String, Value>>::default(), Shared::<Vec<String>>::default());
         let ip_header = ip_header.map(|h| h.parse().unwrap());
@@ -133,7 +137,7 @@ impl Site {
         let agent = agent.max_idle_connections(0);
         let agent = agent.timeout_global(Some(Duration::from_secs(20))).build().into();
         let url = told.recv().unwrap();
-        Site { url, mails, claims, forms, agent, visitors: 0.into(), running: Some((stop, thread)), folder }
+        Site { url, mails, claims, forms, agent, visitors: 0.into(), running: Some((stop, thread)), database }
     }
 
     /// Every request comes from somewhere else unless `headers` says otherwise, so limits don't get in the way.
@@ -188,31 +192,30 @@ impl Site {
         Phone { site: self, token: text("token"), account: text("account"), email: text("email") }
     }
 
-    pub fn open_db(&self) -> Connection {
-        let db = Connection::open(self.folder.db()).unwrap();
-        db.busy_timeout(Duration::from_secs(5)).unwrap();
-        db
+    pub fn open_db(&self) -> Client {
+        db::open(self.database.name())
+    }
+
+    /// The one number that this question has for an answer.
+    pub fn ask_db(&self, sql: &str) -> i64 {
+        self.open_db().query_one(sql, &[]).unwrap().get(0)
     }
 
     pub fn number(&self, email: &str) -> i64 {
-        self.open_db().query_row("SELECT id FROM user WHERE email = ?", [email], |r| r.get(0)).unwrap()
+        self.open_db().query_one("SELECT id FROM person WHERE email = $1", &[&email]).unwrap().get(0)
     }
 
     /// All that is stored about someone, to the last byte.
     pub fn stored(&self, email: &str) -> String {
-        let (db, number) = (self.open_db(), self.number(email));
+        let (mut db, number) = (self.open_db(), self.number(email));
         let mut all = String::new();
         for sql in [
-            "SELECT * FROM user WHERE id = ?",
-            "SELECT * FROM device WHERE user = ? ORDER BY id",
-            "SELECT * FROM record WHERE user = ? ORDER BY kind, id",
+            "SELECT t::text FROM person t WHERE id = $1",
+            "SELECT t::text FROM device t WHERE person = $1 ORDER BY id",
+            "SELECT t::text FROM record t WHERE person = $1 ORDER BY kind, id",
         ] {
-            let mut q = db.prepare(sql).unwrap();
-            let columns = q.column_count();
-            let mut rows = q.query([number]).unwrap();
-            while let Some(row) = rows.next().unwrap() {
-                let cells: Vec<Cell> = (0..columns).map(|i| row.get(i).unwrap()).collect();
-                all += &format!("{cells:?}\n");
+            for row in db.query(sql, &[&number]).unwrap() {
+                all += &format!("{:?}\n", row.get::<_, String>(0));
             }
         }
         all
@@ -326,9 +329,4 @@ pub fn until(what: &str, mut done: impl FnMut() -> bool) {
         assert!(start.elapsed() < Duration::from_secs(10), "waited too long for {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
-}
-
-/// Puts a copy of a live database elsewhere, while it is being written to.
-pub fn copy(from: &Path, to: &Path) {
-    Connection::open(from).unwrap().execute("VACUUM INTO ?", [to.to_str().unwrap()]).unwrap();
 }

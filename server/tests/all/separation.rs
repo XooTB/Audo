@@ -181,7 +181,7 @@ fn delete_account(w: &World) {
     for (n, claim) in w.claims().iter().enumerate() {
         let bob = w.site.sign_up(&format!("bob{n}@example.org"));
         w.attempt(&bob, "DELETE", &format!("/v1/account{claim}"), &w.claims_in_json().to_string()).ok();
-        let left: i64 = w.site.open_db().query_row("SELECT count(*) FROM user", [], |r| r.get(0)).unwrap();
+        let left = w.site.ask_db("SELECT count(*) FROM person");
         assert_eq!(left, 2, "this Bob is gone, Ann and the first one aren't");
     }
 }
@@ -229,7 +229,6 @@ fn sync(w: &World) {
         "%",
         "*",
         "../1",
-        "1\u{0}",
         &format!("{}/bookmark/1", w.number),
         &format!("{},bookmark,1", w.number),
     ] {

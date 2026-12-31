@@ -283,7 +283,7 @@ fn a_restored_backup_is_completed_by_the_devices() {
     listen(&phone, &m4b, 0, 20_000);
     phone.sync(&phone_account).unwrap();
     let backup = dir.path("backup.db");
-    rusqlite::Connection::open(&db).unwrap().execute("VACUUM INTO ?", [backup.to_str().unwrap()]).unwrap();
+    cloud::db::copy(&cloud::database(&db), &cloud::database(&backup));
     // What happens now is not in the backup.
     listen(&phone, &m4b, 20_000, 40_000);
     phone.sync(&phone_account).unwrap();

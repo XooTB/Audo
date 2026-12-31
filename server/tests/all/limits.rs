@@ -79,8 +79,7 @@ fn starting_with_google() {
     let start = format!("/google/start?challenge={}&back=audo%3Asignin", "0".repeat(64));
     assert_eq!(allowed(25, |_| site.send("GET", &start, &[(IP, "192.0.2.1")], "").status), 20);
     assert_eq!(site.send("GET", &start, &[(IP, "192.0.2.2")], "").status, 303);
-    let left: i64 = site.open_db().query_row("SELECT count(*) FROM ticket", [], |r| r.get(0)).unwrap();
-    assert_eq!(left, 21);
+    assert_eq!(site.ask_db("SELECT count(*) FROM ticket"), 21);
 }
 
 /// Without a proxy in front, whatever a visitor says about where they come from is ignored.

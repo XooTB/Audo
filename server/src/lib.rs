@@ -70,8 +70,19 @@ impl IntoResponse for No {
     }
 }
 
-impl From<rusqlite::Error> for No {
-    fn from(e: rusqlite::Error) -> No {
+impl From<postgres::Error> for No {
+    fn from(e: postgres::Error) -> No {
+        // Postgres takes any text but the one with a zero in it, and no app of ours sends that.
+        if e.code() == Some(&postgres::error::SqlState::CHARACTER_NOT_IN_REPERTOIRE) {
+            return No::BAD_REQUEST;
+        }
+        eprintln!("database: {e}");
+        No::BROKEN
+    }
+}
+
+impl From<r2d2::Error> for No {
+    fn from(e: r2d2::Error) -> No {
         eprintln!("database: {e}");
         No::BROKEN
     }
@@ -137,6 +148,12 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, No> + Send
 }
 
 pub fn server(config: Config, store: Store) -> axum::Router {
+    // Else the memory that checking a password took is kept for next time, once for every thread that did it.
+    #[cfg(target_env = "gnu")]
+    // SAFETY: it only changes a number that the allocator reads.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+    }
     let server = Arc::new(Server { config, store, limits: Limits::default(), hashing: Arc::new(Semaphore::new(3)) });
     axum::Router::new()
         .route("/v1/info", get(info))

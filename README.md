@@ -9,7 +9,7 @@ What it is and why it is built this way: [DESIGN.md](DESIGN.md). Rules for chang
 | `linux/` | The Linux app: GTK 4.16, libadwaita 1.7, libmpv, libsecret |
 | `android/` | The Android app: Compose, Media3. Android 10 and up, 64-bit ARM |
 | `bridge/` | The core for Kotlin, through UniFFI |
-| `server/` | The sync server: one program, one SQLite file |
+| `server/` | The sync server: one program and a Postgres database |
 | `gate/`, `.githooks/` | What keeps the commit rule |
 
 ## Linux app
@@ -40,7 +40,7 @@ It is signed with the test key of the computer that built it. An app from anothe
 ## Server
 
 ```sh
-cargo run --release -p audo-server     # on 127.0.0.1:8080; codes that would be mailed are printed
+AUDO_DB=postgres://… cargo run --release -p audo-server     # on 127.0.0.1:8080; codes that would be mailed are printed
 ```
 
 Its settings are listed at the top of [main.rs](server/src/main.rs). Files for putting it online are in
@@ -49,10 +49,12 @@ Its settings are listed at the top of [main.rs](server/src/main.rs). Files for p
 ## Tests
 
 ```sh
-cargo test                             # needs ffmpeg and gtk4-broadwayd; opens no windows on your screen
+sh server/test-db.sh cargo test        # needs ffmpeg, gtk4-broadwayd and Postgres; opens no windows on your screen
 AUDO_BOOKS=/a/folder AUDO_SHOTS=/tmp/pictures cargo test -p audo-linux tour -- --ignored       # pictures of a real library
 AUDO_BOOKS=/a/folder cargo test --release -p audo-linux speed_targets -- --ignored             # the targets of DESIGN.md
 ```
+
+`test-db.sh` starts a Postgres of its own for the time of the tests. It uses the installed one, or the one in `PG_BIN`.
 
 The core and the apps are under the [MPL-2.0](LICENSE), the server under the [AGPL-3.0](server/LICENSE).
 The typeface in the apps is Adwaita Sans, under the [OFL](linux/assets/AdwaitaSans-LICENSE).

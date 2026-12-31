@@ -1,9 +1,10 @@
-# Not in use yet. The app name, region and address are to be filled in by the owner:
+# Not in use yet. The app name, region and address are to be filled in by the owner. From the top folder:
 #   fly launch --no-deploy --copy-config --config server/deploy/fly.toml
-#   fly secrets set AUDO_SMTP=… AUDO_MAIL_FROM=… AUDO_GOOGLE_ID=… AUDO_GOOGLE_SECRET=… \
-#     BACKUP_BUCKET=… BACKUP_ENDPOINT=… LITESTREAM_ACCESS_KEY_ID=… LITESTREAM_SECRET_ACCESS_KEY=…
+#   fly secrets import     and then, one on each line: AUDO_DB=… (from Neon, without pooling), AUDO_SMTP=…,
+#                          AUDO_MAIL_FROM=…, AUDO_GOOGLE_ID=…, AUDO_GOOGLE_SECRET=…
+#   fly deploy --ha=false --config server/deploy/fly.toml
 app = "fill-in"
-primary_region = "fra"
+primary_region = "fra" # the same place as the database, which is asked several times for every sync
 
 [build]
 dockerfile = "Dockerfile"
@@ -12,14 +13,10 @@ dockerfile = "Dockerfile"
 AUDO_URL = "https://fill-in"
 AUDO_IP_HEADER = "fly-client-ip"
 
-[mounts]
-source = "data"
-destination = "/data"
-
 [http_service]
 internal_port = 8080
 force_https = true
-# One machine, always on: it holds the database and the open requests of devices that are playing.
+# One machine, always on: devices keep a request open there, and a second one wouldn't know what the first was sent.
 auto_stop_machines = "off"
 auto_start_machines = false
 min_machines_running = 1

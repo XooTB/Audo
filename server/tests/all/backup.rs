@@ -1,8 +1,8 @@
 //! The database was lost, and an older copy of it takes its place.
 
+use crate::db;
 use crate::site::*;
 use crate::sync::Device;
-use audo_server::store::Store;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -16,13 +16,13 @@ fn a_copy_made_while_writing_is_completed_by_the_devices() {
     bob.sync("", &[record("bookmark", "1", 1, json!({ "by": "Bob" }))]);
     let mut phone = Device::new(first);
     let mut tablet = Device::new(second);
-    let backup = Folder::new();
+    let backup = Database::new();
     let copied = AtomicBool::new(false);
     let mut written = 0;
     std::thread::scope(|s| {
         s.spawn(|| {
             until("some records", || site.stored(ANN).lines().count() > 20);
-            copy(&site.folder.db(), &backup.db());
+            db::copy(site.database.name(), backup.name());
             copied.store(true, Relaxed);
         });
         // Goes on for a while after the copy was made.
@@ -46,17 +46,14 @@ fn a_copy_made_while_writing_is_completed_by_the_devices() {
     assert_eq!(everything.len(), written + 1);
 
     // The copy is whole, and older.
-    let db = rusqlite::Connection::open(backup.db()).unwrap();
-    assert_eq!(db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
-    let count: i64 = db.query_row("SELECT count(*) FROM record", [], |r| r.get(0)).unwrap();
+    let count: i64 = db::open(backup.name()).query_one("SELECT count(*) FROM record", &[]).unwrap().get(0);
     assert!(count > 10 && (count as usize) < written + 1, "{count} of {written}");
-    drop(db);
     drop(phone.phone);
     drop(tablet.phone);
     let (records, tablets, at) = (phone.records, tablet.records, [phone.cursor, tablet.cursor]);
     drop(site);
 
-    let store = Store::open(&backup.db(), CAP).unwrap();
+    let store = backup.store(CAP);
     store.restored().unwrap();
     let site = Site::start(backup, store, Some(IP), false);
     let again = |token: &str| site.phone(json!({ "token": token, "account": account, "email": ANN }));

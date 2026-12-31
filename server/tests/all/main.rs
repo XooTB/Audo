@@ -2,6 +2,7 @@
 
 mod accounts;
 mod backup;
+mod db;
 mod google;
 mod limits;
 mod separation;

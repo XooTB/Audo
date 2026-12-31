@@ -41,7 +41,7 @@ GTK4 + libadwaita      Compose + Media3       WinUI 3 + libmpv
                           HTTPS
                             |
                   Sync server (separate program)
-                  Rust + SQLite on one Fly VM
+                  Rust on one Fly VM, Postgres at Neon
 ```
 
 - **The core does no playback and draws no UI.** It turns "3h 12m into this book" into "file 7, 4m 10s", and decides things like how far to rewind after a pause.
@@ -104,11 +104,12 @@ This runs on the device, against the list of books already in your account.
 
 ## 6. Server
 
-- One Rust program and one SQLite database, on one small Fly VM.
-- **Backups:** changes stream continuously to storage outside the VM. It does not go live until a restore has been tested.
-- **Size:** about 10 sessions a day at 200 bytes is roughly 0.7 MB per person per year before indexes. A 1 GB disk goes a long way.
+- One Rust program on one small Fly VM, and a Postgres database at Neon in the same region. The VM keeps nothing. Each device has its own SQLite file, as it has to work without a network.
+- **Backups:** Neon can take the database back to an earlier moment, on its free plan for only 6 hours. The devices have everything as well, and fill in what is missing afterwards. It does not go live until a restore has been tested.
+- **Encrypted** all the way to the database. The server refuses a remote one that can't.
+- **Size:** about 10 sessions a day at 200 bytes is roughly 0.7 MB per person per year before indexes. Neon's free 1 GB goes a long way. Its free computing time runs out first: it lasts for some 13 hours a day at the smallest size, and the database is awake while anybody has the app open.
 - **Limits:** caps on requests and storage per account, and on sign-ups per address.
-- **Running your own copy:** the same program or Docker image. Email and Google sign-in are optional there.
+- **Running your own copy:** the same program or Docker image, with any Postgres. Email and Google sign-in are optional there.
 
 ### Accounts
 - You sign in with your email address; there is no separate username. **(default)**
@@ -201,7 +202,7 @@ Needed before anything is pushed to GitHub:
 
 Needed before the server goes live:
 - The domain you own
-- Accounts with Fly, an email-sending service and a backup storage provider
+- Accounts with Fly, Neon and an email-sending service
 - A Google Cloud project for Google sign-in
 
 Needed before store releases:
@@ -233,7 +234,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 **Waiting for the owner**
 - **The look isn't approved yet.** The first version was turned down on 31 December 2026: loud blocks of accent colour, an empty sidebar and small covers. Section 7 describes the second.
 - The gate is written and tested, but not installed. Until it is, commits go straight to `main` on this computer and nothing is pushed.
-- The server has only run on this computer. The files for Fly, the running backup and the Flatpak recipe have never been used.
+- The server has only run on this computer. The files for Fly and the Flatpak recipe have never been used. The way to Neon is tested up to the password.
 
 - **The Android app has never run on a phone.** Its tests run on the computer, with the real core but a stand-in for the phone's audio. Sound, seek accuracy, Bluetooth, calls, battery and the speeds of section 8 are unknown until it does.
 
@@ -256,6 +257,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 | Taking over | Pauses the other device only if it plays the same book | Two people may share an account |
 | "Jump to…" | Offered only if the places are more than a minute apart. While nothing plays and you haven't moved, the place simply follows | Fewer questions |
 | "Elsewhere" | Lists only books you have listened to | Else it would repeat your whole library |
+| Postgres for the server | Chosen by the owner on 1 January 2027, in place of SQLite with a streamed backup | Nothing that matters is on a machine of our own |
 | Restored backup | `audo-server restored` makes the devices send again what the backup missed | A backup is always a little old |
 | Server limits | 120 requests at once and then 2 a second for each device, twice that for all devices of a person. 1,000 records per exchange, 50 MB per person | One broken device must not lock out the others |
 | AudiobookDB | Not used | Read on 31 December 2026: covers are excluded from its licence, and an app like this needs registration, plus a key from each user |

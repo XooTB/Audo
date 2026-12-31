@@ -42,13 +42,10 @@ fn an_account_from_start_to_end() {
     first.ask("DELETE", "/v1/account", "").ok();
     first.ask("GET", "/v1/export", "").refused(401, "signed-out");
     site.post("/v1/signin", json!({ "email": ANN, "password": PASSWORD, "device": "" })).refused(403, "wrong-password");
-    let db = site.open_db();
-    for table in ["user WHERE id", "device WHERE user", "record WHERE user"] {
-        let left: i64 = db.query_row(&format!("SELECT count(*) FROM {table} = ?"), [number], |r| r.get(0)).unwrap();
-        assert_eq!(left, 0, "{table}");
+    for table in ["person WHERE id", "device WHERE person", "record WHERE person"] {
+        assert_eq!(site.ask_db(&format!("SELECT count(*) FROM {table} = {number}")), 0, "{table}");
     }
-    let codes: i64 = db.query_row("SELECT count(*) FROM ticket WHERE key = ?", [ANN], |r| r.get(0)).unwrap();
-    assert_eq!(codes, 0);
+    assert_eq!(site.ask_db(&format!("SELECT count(*) FROM ticket WHERE key = '{ANN}'")), 0);
 
     // Whoever has the address next starts with nothing, under a new number and a new name.
     let next = site.sign_up(ANN);
@@ -64,7 +61,7 @@ fn codes() {
         let last = if code.ends_with('0') { "1" } else { "0" };
         format!("{}{last}", &code[..code.len() - 1])
     };
-    let accounts = || site.open_db().query_row("SELECT count(*) FROM user", [], |r| r.get::<_, i64>(0)).unwrap();
+    let accounts = || site.ask_db("SELECT count(*) FROM person");
 
     // Without a code, with an empty one, a wrong one and someone else's.
     wrong(ANN, "");
@@ -100,7 +97,7 @@ fn codes() {
 
     // Fifteen minutes later.
     let code = site.code(carol);
-    site.open_db().execute("UPDATE ticket SET expires_at = expires_at - 15 * 60000 - 1 WHERE key = ?", [carol]).unwrap();
+    site.open_db().execute("UPDATE ticket SET expires_at = expires_at - 15 * 60000 - 1 WHERE key = $1", &[&carol]).unwrap();
     wrong(carol, &code);
 
     // A code isn't lost to a password that is too short.
@@ -187,12 +184,12 @@ fn only_so_many_devices() {
     let first = site.sign_up(ANN);
     // Signing in 50 times over HTTP would take a while and run into the limits.
     let number = site.number(ANN);
-    let db = site.open_db();
-    for n in 0..50 {
-        let sql = "INSERT INTO device (user, token, name, created_at, seen_at) VALUES (?, ?, 'x', 1, ?)";
-        db.execute(sql, rusqlite::params![number, format!("t{n}"), now() - 1000 + n]).unwrap();
+    let mut db = site.open_db();
+    for n in 0..50_i64 {
+        let sql = "INSERT INTO device (person, token, name, created_at, seen_at) VALUES ($1, $2, 'x', 1, $3)";
+        db.execute(sql, &[&number, &format!("t{n}"), &(now() - 1000 + n)]).unwrap();
     }
-    db.execute("UPDATE device SET seen_at = 1 WHERE name = 'first'", []).unwrap();
+    db.execute("UPDATE device SET seen_at = 1 WHERE name = 'first'", &[]).unwrap();
     let last = site.sign_in(ANN, "last");
     assert_eq!(last.ask("GET", "/v1/devices", "").ok().as_array().unwrap().len(), 50);
     first.ask("GET", "/v1/devices", "").refused(401, "signed-out");

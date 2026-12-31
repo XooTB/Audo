@@ -1,6 +1,9 @@
 //! What is measured here would be off with other tests running at the same time.
 
 #[allow(dead_code)]
+#[path = "all/db.rs"]
+mod db;
+#[allow(dead_code)]
 #[path = "all/site.rs"]
 mod site;
 
@@ -54,7 +57,7 @@ fn every_address_takes_as_long() {
     site.sign_up("ann@example.org");
     // One without a password, as after signing in with Google.
     site.sign_up("greta@example.org");
-    site.open_db().execute("UPDATE user SET password = NULL WHERE email LIKE 'greta%'", []).unwrap();
+    site.open_db().execute("UPDATE person SET password = NULL WHERE email LIKE 'greta%'", &[]).unwrap();
     let sign_in = |email: &str| site.post("/v1/signin", json!({ "email": email, "password": "wrong password", "device": "" }));
     let code = |email: &str| site.post("/v1/code", json!({ "email": email }));
     let password = |email: &str| site.password(email, "12345678", PASSWORD);

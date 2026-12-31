@@ -112,8 +112,7 @@ fn what_google_doesnt_vouch_for_is_refused() {
     }
     callback(&site, &start(&site), "unknown-to-google").refused(502, "google");
     assert_eq!(site.stored("ann@example.org"), before);
-    let users: i64 = site.open_db().query_row("SELECT count(*) FROM user", [], |r| r.get(0)).unwrap();
-    assert_eq!(users, 1);
+    assert_eq!(site.ask_db("SELECT count(*) FROM person"), 1);
     ann.ask("GET", "/v1/devices", "").ok();
 }
 
@@ -129,8 +128,8 @@ fn every_step_works_once_and_only_for_who_began() {
     callback(&site, &state, "a").refused(400, "bad-request");
     let state = start(&site);
     let old = |purpose: &str, minutes: i64| {
-        let sql = "UPDATE ticket SET expires_at = expires_at - ? WHERE purpose = ?";
-        site.open_db().execute(sql, rusqlite::params![minutes * 60_000 + 1, purpose]).unwrap();
+        let sql = "UPDATE ticket SET expires_at = expires_at - $1 WHERE purpose = $2";
+        site.open_db().execute(sql, &[&(minutes * 60_000 + 1), &purpose]).unwrap();
     };
     old("google-state", 10);
     callback(&site, &state, "a").refused(400, "bad-request");

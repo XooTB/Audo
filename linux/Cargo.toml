@@ -17,6 +17,7 @@ pango = { version = "0.22", features = ["v1_56"] }
 
 [dev-dependencies]
 audo-server = { path = "../server" }
+postgres = "0.19"
 axum = { version = "0.8", default-features = false, features = ["tokio"] }
 rusqlite = "0.44"
 tokio = { version = "1", features = ["net", "rt-multi-thread"] }

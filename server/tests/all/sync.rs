@@ -1,7 +1,6 @@
 //! Records going back and forth between one person's devices.
 
 use crate::site::*;
-use audo_server::store::Store;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -187,7 +186,7 @@ fn a_refusal_in_the_middle_of_sending() {
 fn a_full_account() {
     let site = Site::with(10_000, Some(IP));
     let one = site.sign_up(ANN);
-    let used = || site.open_db().query_row("SELECT used FROM user", [], |r| r.get::<_, i64>(0)).unwrap();
+    let used = || site.ask_db("SELECT used FROM person");
     let text = |n: usize| json!({ "t": "x".repeat(n) });
     let first = one.sync("", &[record("bookmark", "a", 1, text(4_000))]);
     let before = (site.stored(ANN), used());
@@ -228,11 +227,14 @@ fn the_space_used_is_counted_right() {
             })
             .collect();
         one.sync("", &some);
-        let sql = "SELECT used, (SELECT sum(200 + ifnull(length(CAST(body AS BLOB)), 0)) FROM record), seq,
-                   (SELECT max(seq) FROM record) FROM user";
-        let counts = site.open_db().query_row(sql, [], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)?])).unwrap();
-        assert_eq!((counts[0], counts[2]), (counts[1], counts[3]));
+        counted_right(&site);
     }
+}
+
+fn counted_right(site: &Site) {
+    let there = "SELECT sum(200 + coalesce(octet_length(body), 0))::bigint FROM record";
+    assert_eq!(site.ask_db("SELECT used FROM person"), site.ask_db(there));
+    assert_eq!(site.ask_db("SELECT seq FROM person"), site.ask_db("SELECT max(seq) FROM record"));
 }
 
 #[test]
@@ -247,6 +249,7 @@ fn what_isnt_a_record_is_refused() {
         record("", "x", 1, json!({})),
         record("speed", "", 1, json!({})),
         record("speed", &"x".repeat(201), 1, json!({})),
+        record("speed", "1\u{0}", 1, json!({})),
         record("speed", "x", 1, fits(16 * 1024 + 1)),
         record("speed", "x", 1, json!([1])),
         record("speed", "x", 1, json!("text")),
@@ -332,10 +335,10 @@ fn news_arrives_at_once() {
 
 #[test]
 fn waiting_comes_to_an_end() {
-    let folder = Folder::new();
-    let store = Store::open(&folder.db(), CAP).unwrap();
+    let database = Database::new();
+    let store = database.store(CAP);
     // Here the 50 seconds pass at once.
-    let site = Site::start(folder, store, Some(IP), true);
+    let site = Site::start(database, store, Some(IP), true);
     let one = site.sign_up(ANN);
     let at = cursor(&one.sync("", &[record("speed", "x", 1, json!({}))])).to_string();
     let answer = one.wait(&at).ok();
@@ -349,7 +352,7 @@ fn a_new_epoch_makes_devices_start_over() {
     let at = cursor(&one.sync("", &[record("speed", "x", 1, json!({}))])).to_string();
     assert_eq!(one.sync(&at, &[])["resend"], false);
     // As `audo-server restored` does it.
-    Store::open(&site.folder.db(), CAP).unwrap().restored().unwrap();
+    site.database.store(CAP).restored().unwrap();
     let answer = one.sync(&at, &[]);
     // Nothing else yet, as it may be older than what the device has.
     assert_eq!((&answer["resend"], &answer["more"], got(&answer)), (&json!(true), &json!(false), vec![]));
@@ -360,29 +363,44 @@ fn a_new_epoch_makes_devices_start_over() {
     assert_eq!(one.sync(&format!("{epoch}.99"), &[])["resend"], true);
 }
 
-/// The program that streams the backup writes to the same file now and then.
+/// Every device of a person sends at the same moment, and some of it is about the same things.
 #[test]
-fn someone_else_writes_to_the_database() {
+fn all_devices_at_once() {
+    let site = Site::new();
+    let first = site.sign_up(ANN);
+    let phones: Vec<_> = (0..8).map(|n| site.sign_in(ANN, &n.to_string())).collect();
+    std::thread::scope(|s| {
+        for (n, phone) in phones.iter().enumerate() {
+            s.spawn(move || {
+                let mut at = String::new();
+                for turn in 0..10 {
+                    let own = record("session", &format!("{n} {turn}"), 1, json!({ "n": n }));
+                    let shared = record("speed", &(turn % 3).to_string(), (turn * 10 + n) as i64, json!({ "n": n }));
+                    at = cursor(&phone.sync(&at, &[own, shared])).to_string();
+                }
+            });
+        }
+    });
+    counted_right(&site);
+    let all = first.sync("", &[]);
+    assert_eq!(ids(&all).len(), 8 * 10 + 3);
+    // The newest one won, wherever it came in.
+    let speeds = all["records"].as_array().unwrap().iter().filter(|r| r["kind"] == "speed");
+    let mut newest: Vec<_> = speeds.map(|r| r["changed_at"].as_i64().unwrap()).collect();
+    newest.sort();
+    assert_eq!(newest, [77, 87, 97]);
+}
+
+/// As when the database is started again, or goes to sleep because nobody needed it.
+#[test]
+fn the_database_hangs_up() {
     let site = Site::new();
     let one = site.sign_up(ANN);
-    let db = site.open_db();
-    db.execute("CREATE TABLE theirs (n INTEGER)", []).unwrap();
-    let done = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|s| {
-        let done = &done;
-        s.spawn(move || {
-            while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                db.execute("INSERT INTO theirs VALUES (1)", []).unwrap();
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        });
-        let bad: Vec<_> = (0..100)
-            .map(|n| one.ask("POST", "/v1/sync", &exchange("", &[record("speed", "x", n, json!({ "n": n }))], false)))
-            .filter(|a| a.status != 200)
-            .collect();
-        done.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert!(bad.is_empty(), "{} of 100 failed: {:?}", bad.len(), bad[0]);
-    });
+    for n in 0..5 {
+        let sql = "SELECT count(pg_terminate_backend(pid, 5000)) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
+        assert!(site.ask_db(sql) > 0);
+        one.sync("", &[record("speed", "x", n, json!({ "n": n }))]);
+    }
 }
 
 pub struct Random(pub u64);

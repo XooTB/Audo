@@ -12,11 +12,17 @@ base64 = "0.22"
 blake3 = "1.8"
 getrandom = "0.3"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "ring", "webpki-roots"] }
-rusqlite = { version = "0.44", features = ["bundled"] }
+libc = "0.2"
+postgres = "0.19"
+r2d2 = "0.8"
+r2d2_postgres = "0.18"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-postgres-rustls = "0.14"
 ureq = { version = "3", features = ["json"] }
+webpki-roots = "1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

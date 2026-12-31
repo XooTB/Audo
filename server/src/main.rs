@@ -1,6 +1,6 @@
 //! Settings come from the environment:
 //!
-//! AUDO_DB            the database file, default audo.db
+//! AUDO_DB            the address of a Postgres database: postgres://name:password@host/database
 //! AUDO_LISTEN        default 127.0.0.1:8080
 //! AUDO_URL           how people reach it, such as https://sync.example.org
 //! AUDO_SMTP          smtps://name:password@host, else codes are written to the log
@@ -16,14 +16,17 @@ use std::net::SocketAddr;
 
 type Error = Box<dyn std::error::Error>;
 
-#[tokio::main]
-async fn main() -> Result<(), Error> {
-    let store = Store::open(var("AUDO_DB").unwrap_or("audo.db".into()).as_ref(), 50 << 20)?;
+fn main() -> Result<(), Error> {
+    let store = Store::open(&var("AUDO_DB").map_err(|_| "AUDO_DB is missing: the address of a Postgres database")?, 50 << 20)?;
     match std::env::args().nth(1).as_deref() {
         None => {}
-        Some("restored") => return Ok(store.restored()?),
+        Some("restored") => return store.restored().map_err(|_| "that failed".into()),
         Some(other) => return Err(format!("unknown command: {other}").into()),
     }
+    tokio::runtime::Runtime::new()?.block_on(serve(store))
+}
+
+async fn serve(store: Store) -> Result<(), Error> {
     let listen = var("AUDO_LISTEN").unwrap_or("127.0.0.1:8080".into());
     let config = Config {
         url: var("AUDO_URL").unwrap_or(format!("http://{listen}")).trim_end_matches('/').into(),

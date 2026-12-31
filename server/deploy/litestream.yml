@@ -1,9 +1,0 @@
-# Any storage that speaks S3. Fill these in as secrets, never in this file:
-# BACKUP_BUCKET, BACKUP_ENDPOINT, LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY
-dbs:
-  - path: ${AUDO_DB}
-    replica:
-      type: s3
-      bucket: ${BACKUP_BUCKET}
-      endpoint: ${BACKUP_ENDPOINT}
-      path: audo
