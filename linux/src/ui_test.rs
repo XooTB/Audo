@@ -283,6 +283,14 @@ fn walkthrough() {
         let volume = || app.playback.borrow().volume();
         assert!(press(&app.window, gdk::Key::minus) && press(&app.window, gdk::Key::minus));
         assert_eq!(volume(), 90.0);
+        let slider = &app.library.bar.volume.all;
+        until("the slider after a key", || slider.width() > 120).await;
+        shot("6-volume").await;
+        until("the slider to close", || slider.width() < 70).await;
+        slider.set_state_flags(gtk::StateFlags::PRELIGHT, false);
+        until("the slider under the pointer", || slider.width() > 120).await;
+        slider.unset_state_flags(gtk::StateFlags::PRELIGHT);
+        until("the slider to close again", || slider.width() < 70).await;
         assert!(press(&app.window, gdk::Key::m));
         assert_eq!(volume(), 0.0);
         assert!(press(&app.window, gdk::Key::m));

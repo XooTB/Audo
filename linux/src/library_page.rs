@@ -95,13 +95,17 @@ impl Bar {
             gtk::Button::builder().child(&inside).hexpand(true).action_name("app.show-player").css_classes(["flat", "open"]);
         let play = play_button();
         let (skips, volume) = (skip_buttons(), Volume::new());
+        // The slider opens over the end of the progress line, so that nothing moves.
+        progress.set_margin_end(48);
+        volume.all.set_halign(gtk::Align::End);
+        let left = gtk::Overlay::builder().child(&open.tooltip_text("Open the player").build()).build();
+        left.add_overlay(&volume.all);
         let row = gtk::Box::builder().spacing(8).css_classes(["bar", "field"]).build();
-        row.append(&open.tooltip_text("Open the player").build());
+        row.append(&left);
         for button in [&skips[0], &play, &skips[1]] {
             button.set_valign(gtk::Align::Center);
             row.append(button);
         }
-        row.append(&volume.all);
         let revealer = gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::SlideUp).build();
         Bar { revealer, cover, title, place, progress, play, skips, volume }
     }

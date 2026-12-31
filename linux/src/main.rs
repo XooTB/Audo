@@ -415,6 +415,8 @@ impl App {
     pub fn set_volume(&self, to: f64) {
         self.playback.borrow_mut().set_volume(to);
         self.show_volume();
+        self.player.volume.peek();
+        self.library.bar.volume.peek();
     }
 
     pub fn change_volume(&self, by: f64) {

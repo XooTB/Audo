@@ -48,9 +48,11 @@ pub fn play_button() -> gtk::Button {
     button.css_classes(["play"]).build()
 }
 
-/// A button that mutes, and a slider. The mouse wheel works on both.
+/// A button that mutes, and a slider that comes out next to it under the pointer (see the
+/// theme). The mouse wheel works on both.
 pub struct Volume {
     pub all: gtk::Box,
+    peeks: Rc<Cell<u32>>,
     mute: gtk::Button,
     slider: gtk::Scale,
 }
@@ -60,17 +62,15 @@ impl Volume {
         let mute = gtk::Button::builder().action_name("app.mute").css_classes(["flat"]).build();
         let slider = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
         slider.set_draw_value(false);
-        slider.set_width_request(96);
         slider.add_css_class("level");
-        slider.set_tooltip_text(Some("Volume"));
         slider.update_property(&[gtk::accessible::Property::Label("Volume")]);
         slider.connect_change_value(|_, _, value| {
             app().set_volume(value);
             glib::Propagation::Stop
         });
         let all = gtk::Box::builder().spacing(4).valign(gtk::Align::Center).css_classes(["volume"]).build();
-        all.append(&mute);
         all.append(&slider);
+        all.append(&mute);
         let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         wheel.set_propagation_phase(gtk::PropagationPhase::Capture); // the slider would go the other way
         wheel.connect_scroll(|wheel, _, down| {
@@ -80,7 +80,19 @@ impl Volume {
             glib::Propagation::Stop
         });
         all.add_controller(wheel);
-        Volume { all, mute, slider }
+        Volume { all, peeks: Rc::default(), mute, slider }
+    }
+
+    /// Shows the slider for a moment, because something other than the pointer moved it.
+    pub fn peek(&self) {
+        self.all.add_css_class("open");
+        self.peeks.set(self.peeks.get() + 1);
+        let (all, peeks, this) = (self.all.clone(), self.peeks.clone(), self.peeks.get());
+        glib::timeout_add_local_once(Duration::from_millis(1200), move || {
+            if peeks.get() == this {
+                all.remove_css_class("open");
+            }
+        });
     }
 
     #[cfg(test)]
@@ -183,7 +195,7 @@ impl PlayerPage {
         tools.append(&sleep);
         tools.append(&mark);
         let total = left("", &["dim", "numbers"]);
-        total.set_wrap(true);
+        total.set_ellipsize(pango::EllipsizeMode::End);
         total.set_hexpand(true);
         let volume = Volume::new();
         let below = gtk::Box::builder().spacing(12).margin_top(4).build();
