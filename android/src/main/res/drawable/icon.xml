@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bookmark that plays, as on the desktop. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#fff" android:fillType="evenOdd"
+        android:pathData="M35 27H73V84L54 70L35 84Z M46 37V61L66 49Z" />
+</vector>

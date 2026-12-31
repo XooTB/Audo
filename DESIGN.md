@@ -145,6 +145,7 @@ This runs on the device, against the list of books already in your account.
 - **Player:** the cover on its field, then a big title, a ticked progress line that fills up solid, a round play button, and chapters as plain lines. The current one is bold. The buttons are centred under the progress line, and the volume icon sits at the right end below them.
 - **Library:** sections and shelves are big words along the top, and the covers get the full width. No sidebar, no boxes.
 - **In a narrow window** the same parts stand one above the other.
+- **On a phone** they do, too. A strip at the bottom of the player always shows how much is left and opens chapters, bookmarks and history. There is no volume icon. Sideways, the cover and the buttons stand side by side. On a small phone the cover shrinks before any button leaves the screen.
 
 **Accessibility:** full keyboard use, screen reader labels, and respect for system text size and reduced motion.
 
@@ -227,14 +228,17 @@ The rule is in `AGENTS.md`, section 1. Two layers enforce it with the same scrip
 
 ## 15. Built so far
 
-Steps 1, 3 and 4 were built without the owner at hand, so these choices are still open to objection.
+Steps 1, 3 and 4 were built without the owner at hand, so these choices are still open to objection. Step 5 was begun on 1 January 2027.
 
 **Waiting for the owner**
 - **The look isn't approved yet.** The first version was turned down on 31 December 2026: loud blocks of accent colour, an empty sidebar and small covers. Section 7 describes the second.
 - The gate is written and tested, but not installed. Until it is, commits go straight to `main` on this computer and nothing is pushed.
 - The server has only run on this computer. The files for Fly, the running backup and the Flatpak recipe have never been used.
 
+- **The Android app has never run on a phone.** Its tests run on the computer, with the real core but a stand-in for the phone's audio. Sound, seek accuracy, Bluetooth, calls, battery and the speeds of section 8 are unknown until it does.
+
 **Not built yet**
+- On Android: account and syncing, shelves, statistics, changing a book's details, telling joined copies apart, and any speed besides the nine in the menu.
 - An address for Open Library to write to. It asks frequent users for one, and allows them more requests. It needs a public address first.
 - Translations. All texts are plain English in the code.
 
@@ -257,8 +261,11 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 | AudiobookDB | Not used | Read on 31 December 2026: covers are excluded from its licence, and an app like this needs registration, plus a key from each user |
 | Reading files | One at a time | Several at once took twice as long on a hard disk |
 | Book colours and small covers | Made in the core | The same on every platform |
+| Folders on Android | Android's own folder picker, for the phone's storage and its card. No permission to see all files | The Play Store hardly allows that one, and nobody has to trust the app with everything |
+| Files on Android | The core gets names from the app and reads the open files itself | One reader for all platforms |
+| Lock screen, headphones | Show the current chapter as if it were the whole track. "Next" and "previous" change the chapter | A 20-hour line can't be aimed at |
 | Typeface | Adwaita Sans, under the open OFL licence | Neutral, and good with numbers |
-| Needs | GTK 4.16 and libadwaita 1.7. Older systems use the Flatpak | Released in 2024 and 2025 |
+| Needs | GTK 4.16 and libadwaita 1.7. Older systems use the Flatpak. On Android a 64-bit phone | Released in 2024 and 2025 |
 
 **Known limits**
 - `.cue` files are ignored.

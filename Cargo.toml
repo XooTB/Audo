@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "linux", "server"]
+members = ["bridge", "core", "linux", "server"]
 resolver = "3"
 
 # Pictures decode some 50 times slower without this, which makes the app look broken while developing.

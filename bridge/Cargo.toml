@@ -1,0 +1,20 @@
+[package]
+name = "audo-bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "What the Android app sees of the core. The Kotlin side is generated from it."
+
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+audo-core = { path = "../core" }
+uniffi = "0.33"

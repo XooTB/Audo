@@ -7,6 +7,8 @@ What it is and why it is built this way: [DESIGN.md](DESIGN.md). Rules for chang
 |---|---|
 | `core/` | Everything the apps share: reading files, recognising books, history, syncing. No screen, no sound |
 | `linux/` | The Linux app: GTK 4.16, libadwaita 1.7, libmpv, libsecret |
+| `android/` | The Android app: Compose, Media3. Android 10 and up, 64-bit ARM |
+| `bridge/` | The core for Kotlin, through UniFFI |
 | `server/` | The sync server: one program, one SQLite file |
 | `gate/`, `.githooks/` | What keeps the commit rule |
 
@@ -19,6 +21,21 @@ sh linux/install.sh remove                                             # take it
 ```
 
 `AUDO_SERVER=https://…` while building sets the server the app offers. Without it, people type an address.
+
+## Android app
+
+Needs JDK 21, Gradle 9.9, `rustup target add aarch64-linux-android`, and in `ANDROID_HOME`: platform 37.0, build-tools 36.0.0,
+NDK 28.2. Gradle builds the core by itself.
+
+```sh
+cd android
+gradle assembleRelease                                                 # build/outputs/apk/release/audo-release.apk
+adb install -r build/outputs/apk/release/audo-release.apk              # onto a phone with USB debugging
+gradle testDebugUnitTest                                               # no phone needed, but ffmpeg
+AUDO_BOOKS=/a/folder AUDO_SHOTS=/tmp/pictures gradle testDebugUnitTest --tests '*ScreensTest*'     # pictures of a real library
+```
+
+It is signed with the test key of the computer that built it. An app from another computer has to be removed before it installs.
 
 ## Server
 
