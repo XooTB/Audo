@@ -234,7 +234,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 **Waiting for the owner**
 - **The look isn't approved yet.** The first version was turned down on 31 December 2026: loud blocks of accent colour, an empty sidebar and small covers. Section 7 describes the second.
 - The gate is written and tested, but not installed. Until it is, commits go straight to `main` on this computer and nothing is pushed.
-- The server runs at audo.fly.dev since 1 January 2027, for trying out. Nobody has an account there yet. Its database was made in Ohio and has to be made again in Singapore: each question to it takes 0.2 seconds. Without an email service, codes are only in the server's log.
+- The server runs at audo.fly.dev since 1 January 2027, for trying out. Nobody has an account there yet. Without an email service, codes are only in the server's log.
 - The Flatpak recipe has never been used.
 
 - **The Android app has never run on a phone.** Its tests run on the computer, with the real core but a stand-in for the phone's audio. Sound, seek accuracy, Bluetooth, calls, battery and the speeds of section 8 are unknown until it does.
