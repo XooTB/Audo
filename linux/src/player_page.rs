@@ -177,7 +177,7 @@ impl PlayerPage {
 
         let play = play_button();
         let skips = skip_buttons();
-        let controls = gtk::Box::builder().spacing(8).margin_top(12).css_classes(["controls"]).build();
+        let controls = gtk::Box::builder().spacing(8).margin_top(12).halign(gtk::Align::Center).build();
         controls.append(&icon_button("media-skip-backward-symbolic", "Previous chapter", "app.previous-chapter"));
         controls.append(&skips[0]);
         controls.append(&play);
@@ -190,7 +190,8 @@ impl PlayerPage {
         let sleep =
             gtk::MenuButton::builder().popover(&sleep_popover()).tooltip_text("Sleep timer").css_classes(["flat"]).build();
         let mark = gtk::Button::builder().label("Bookmark").action_name("app.bookmark").css_classes(["flat"]).build();
-        let tools = gtk::Box::builder().spacing(24).margin_top(8).css_classes(["tools", "beside", "numbers"]).build();
+        let tools = gtk::Box::builder().spacing(24).margin_top(8).halign(gtk::Align::Center);
+        let tools = tools.css_classes(["tools", "beside", "numbers"]).build();
         tools.append(&speed);
         tools.append(&sleep);
         tools.append(&mark);

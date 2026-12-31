@@ -142,7 +142,7 @@ This runs on the device, against the list of books already in your account.
 **Look:** strict grid, big left-aligned type, no shadows or gradients, light and dark. One open-licensed typeface is shipped in all three apps so they read as one product. Standard platform navigation and controls sit underneath.
 
 - **One field of colour.** It belongs to the open book: half of the player, and the band at the bottom of the library. It takes the cover's main hue, toned down, with light or dark words on it, whichever reads better. Grey covers get a grey field. Everything else is ink on paper, buttons and switches included.
-- **Player:** the cover on its field, then a big title, a ticked progress line that fills up solid, a round play button, and chapters as plain lines. The current one is bold. The volume icon sits at the right end, below the buttons.
+- **Player:** the cover on its field, then a big title, a ticked progress line that fills up solid, a round play button, and chapters as plain lines. The current one is bold. The buttons are centred under the progress line, and the volume icon sits at the right end below them.
 - **Library:** sections and shelves are big words along the top, and the covers get the full width. No sidebar, no boxes.
 - **In a narrow window** the same parts stand one above the other.
 

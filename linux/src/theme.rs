@@ -29,7 +29,6 @@ window, popover, dialog { font-family: "Adwaita Sans", sans-serif; }
 .masthead entry { background: none; box-shadow: none; border-radius: 0; border-bottom: 2px solid var(--ink); padding: 0 2px; min-height: 32px; }
 .masthead entry:focus-within { outline: none; border-bottom-color: var(--ink); }
 .masthead dropdown > button, .masthead menubutton > button { background: none; box-shadow: none; font-weight: 600; }
-.controls { margin-left: -20px; }
 .narrow .notice { margin: 0 12px 4px 12px; }
 .notice { margin: 0 24px 6px 24px; padding: 4px 8px; border-radius: 0; font-weight: 500; }
 .notice label { text-decoration: underline; text-decoration-color: var(--dim); }
