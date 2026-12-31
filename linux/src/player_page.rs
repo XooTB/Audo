@@ -1,4 +1,5 @@
-//! The player: cover on the left, words, controls and chapters on the right.
+//! The player: the cover on its field of colour on the left, words, controls and chapters on
+//! the right.
 //! In a narrow window the chapters move to a sheet at the bottom.
 
 use crate::library_page::left;
@@ -17,6 +18,8 @@ pub struct PlayerPage {
     pub layouts: adw::MultiLayoutView,
     pub play: gtk::Button,
     cover: gtk::Picture,
+    /// In place of a cover, where there is none.
+    disc: gtk::Box,
     title: gtk::Label,
     byline: gtk::Label,
     chapter: gtk::Label,
@@ -55,7 +58,12 @@ fn icon_button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
 
 impl PlayerPage {
     pub fn new() -> Self {
-        let cover = gtk::Picture::builder().valign(gtk::Align::Start).css_classes(["art"]).build();
+        let cover = gtk::Picture::new();
+        let disc = gtk::Box::builder().css_classes(["disc"]).halign(gtk::Align::Center).valign(gtk::Align::Center);
+        let disc = disc.width_request(200).height_request(200).build();
+        let art = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).build();
+        art.append(&cover);
+        art.append(&disc);
         let title = left("", &["book-title"]);
         title.set_wrap(true);
         title.set_wrap_mode(pango::WrapMode::WordChar);
@@ -65,7 +73,7 @@ impl PlayerPage {
         byline.set_wrap(true);
         let chapter = left("", &["chapter"]);
         chapter.set_ellipsize(pango::EllipsizeMode::End);
-        chapter.set_margin_top(20);
+        chapter.set_margin_top(28);
 
         let slider = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1000.0);
         slider.set_draw_value(false);
@@ -99,7 +107,7 @@ impl PlayerPage {
         let play = play_button();
         let back = text_button("Skip back", "app.back");
         let forward = text_button("Skip forward", "app.forward");
-        let controls = gtk::Box::builder().spacing(4).margin_top(8).build();
+        let controls = gtk::Box::builder().spacing(8).margin_top(12).css_classes(["controls"]).build();
         controls.append(&icon_button("media-skip-backward-symbolic", "Previous chapter", "app.previous-chapter"));
         controls.append(&back);
         controls.append(&play);
@@ -112,7 +120,7 @@ impl PlayerPage {
         let sleep =
             gtk::MenuButton::builder().popover(&sleep_popover()).tooltip_text("Sleep timer").css_classes(["flat"]).build();
         let mark = gtk::Button::builder().label("Bookmark").action_name("app.bookmark").css_classes(["flat"]).build();
-        let tools = gtk::Box::builder().spacing(4).margin_top(4).css_classes(["tools", "numbers"]).build();
+        let tools = gtk::Box::builder().spacing(24).margin_top(8).css_classes(["tools", "beside", "numbers"]).build();
         tools.append(&speed);
         tools.append(&sleep);
         tools.append(&mark);
@@ -152,7 +160,7 @@ impl PlayerPage {
         stack.add_titled(&scrolled(places.upcast_ref()), Some("history"), "History");
         stack.set_vexpand(true);
         let switcher = adw::InlineViewSwitcher::builder().stack(&stack).display_mode(adw::InlineViewSwitcherDisplayMode::Labels);
-        let switcher = switcher.css_classes(["flat"]).halign(gtk::Align::Start).margin_top(10).margin_bottom(6).build();
+        let switcher = switcher.css_classes(["flat", "words"]).halign(gtk::Align::Start).margin_bottom(10).build();
         let lists = gtk::Box::builder().orientation(gtk::Orientation::Vertical).vexpand(true).css_classes(["lists"]).build();
         lists.append(&switcher);
         lists.append(&stack);
@@ -160,14 +168,14 @@ impl PlayerPage {
         let layouts = adw::MultiLayoutView::new();
         layouts.add_layout(wide());
         layouts.add_layout(narrow());
-        layouts.set_child("cover", &cover);
+        layouts.set_child("cover", &art);
         layouts.set_child("info", &info);
         layouts.set_child("lists", &lists);
 
         let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("This book").build();
         let header = adw::HeaderBar::builder().show_title(false).build();
         header.pack_end(&menu);
-        let view = adw::ToolbarView::builder().content(&layouts).build();
+        let view = adw::ToolbarView::builder().content(&layouts).extend_content_to_top_edge(true).css_classes(["player"]).build();
         view.add_top_bar(&header);
         let page = adw::NavigationPage::builder().child(&view).title("Player").tag("player").build();
         PlayerPage {
@@ -175,6 +183,7 @@ impl PlayerPage {
             layouts,
             play,
             cover,
+            disc,
             title,
             byline,
             chapter,
@@ -201,6 +210,7 @@ impl PlayerPage {
     pub fn show_cover(&self, cover: Option<&gdk::Texture>) {
         self.cover.set_paintable(cover);
         self.cover.set_visible(cover.is_some());
+        self.disc.set_visible(cover.is_none());
     }
 
     pub fn show_book(&self, book: &Book) {
@@ -293,23 +303,34 @@ impl PlayerPage {
 }
 
 fn wide() -> adw::Layout {
-    let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(16).build();
+    let cover = adw::Clamp::builder().maximum_size(620).tightening_threshold(620).child(&adw::LayoutSlot::new("cover"));
+    let cover = cover.margin_start(48).margin_end(48).margin_top(48).margin_bottom(48).build();
+    let field = gtk::Box::builder().css_classes(["field"]).build();
+    cover.set_hexpand(true);
+    field.append(&cover);
+    let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(30).build();
     right.append(&adw::LayoutSlot::new("info"));
     right.append(&adw::LayoutSlot::new("lists"));
-    let both = gtk::Box::builder().spacing(40).homogeneous(true).margin_start(32).margin_end(32).margin_top(8).build();
-    both.append(&adw::LayoutSlot::new("cover"));
-    both.append(&right);
-    let layout = adw::Layout::new(&adw::Clamp::builder().maximum_size(1240).child(&both).build());
+    let right = adw::Clamp::builder().maximum_size(640).tightening_threshold(640).child(&right);
+    let both = gtk::Box::builder().homogeneous(true).build();
+    both.append(&field);
+    both.append(&right.margin_start(48).margin_end(48).margin_top(64).build());
+    let layout = adw::Layout::new(&both);
     layout.set_name(Some("wide"));
     layout
 }
 
 fn narrow() -> adw::Layout {
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18);
-    let column = column.margin_start(20).margin_end(20).margin_bottom(20).build();
-    let cover = adw::LayoutSlot::new("cover");
-    column.append(&adw::Clamp::builder().maximum_size(300).halign(gtk::Align::Start).child(&cover).build());
-    column.append(&adw::LayoutSlot::new("info"));
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    let cover = adw::Clamp::builder().maximum_size(260).tightening_threshold(260).child(&adw::LayoutSlot::new("cover"));
+    let field = gtk::Box::builder().css_classes(["field"]).build();
+    field.append(&cover.margin_top(56).margin_bottom(32).hexpand(true).build());
+    column.append(&field);
+    let info = gtk::Box::builder().margin_start(20).margin_end(20).margin_top(20).margin_bottom(24).build();
+    let slot = adw::LayoutSlot::new("info");
+    slot.set_hexpand(true);
+    info.append(&slot);
+    column.append(&info);
     let lists = gtk::Box::builder().margin_start(20).margin_end(20).height_request(420).build();
     let slot = adw::LayoutSlot::new("lists");
     slot.set_hexpand(true);

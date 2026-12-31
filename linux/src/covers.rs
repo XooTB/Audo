@@ -1,6 +1,6 @@
 //! Loads covers away from the UI.
 
-use audo_core::{Accent, Book, Library, Picture, Thumb};
+use audo_core::{Book, Library, Picture, Rgb, Thumb};
 use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 /// About 0.5 MB each.
 const KEEP: usize = 150;
 
-type Small = Option<(gdk::Texture, Option<Accent>)>;
+type Small = Option<(gdk::Texture, Option<Rgb>)>;
 
 thread_local! {
     static KNOWN: RefCell<HashMap<String, Small>> = RefCell::default();
@@ -58,7 +58,7 @@ pub async fn small(audio_id: String) -> Small {
     }
     let id = audio_id.clone();
     let thumb: Option<Thumb> = aside(move |lib| lib.thumb(&id).ok()?).await;
-    let small = thumb.map(|t| (texture(t.picture), t.accent));
+    let small = thumb.map(|t| (texture(t.picture), t.color));
     KNOWN.with_borrow_mut(|k| {
         if k.len() >= KEEP {
             k.clear();

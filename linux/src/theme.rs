@@ -1,7 +1,8 @@
-//! The look: ink on paper, big type on a strict grid, and one colour, taken from the cover.
+//! The look: ink on paper, big type on a strict grid, and one calm field of colour, which
+//! belongs to the open book.
 
 use adw::prelude::*;
-use audo_core::{Accent, NIGHT, PAPER, Rgb, contrast};
+use audo_core::{Rgb, words_on};
 use gtk::{gdk, glib};
 use std::cell::{Cell, OnceCell};
 
@@ -12,70 +13,95 @@ window, popover, dialog { font-family: "Adwaita Sans", sans-serif; }
 .dim { color: var(--dim); }
 .numbers { font-feature-settings: "tnum"; }
 
-.sections { background: none; padding: 4px 12px; }
-.sections row { background: none; padding: 5px 12px; min-height: 0; color: var(--dim); }
-.sections row:hover, .sections row:selected { color: var(--ink); }
-.sections row label.name { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
-.sections row label.count { font-size: 12px; font-weight: 500; margin-top: 4px; }
-.sections row.shelf label.name { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
-.caption-top { font-size: 12px; font-weight: 600; color: var(--dim); padding: 24px 12px 6px 12px; }
+/* The one field of colour. Inside it, ink and paper change places. */
+.field { background: var(--field); color: var(--on-field);
+         --ink: var(--on-field); --paper: var(--field); --dim: color-mix(in srgb, var(--on-field) 84%, var(--field));
+         --rule: color-mix(in srgb, var(--on-field) 45%, var(--field)); }
 
-gridview { background: none; padding: 12px 0; }
-gridview child { background: none; padding: 10px 14px; border-radius: 0; }
-gridview child:hover .art { opacity: 0.86; }
+/* Words that are chosen from, without boxes around them. */
+.words button, .words toggle { background: none; box-shadow: none; border-radius: 0; padding: 0; min-height: 0; min-width: 0; color: var(--dim); }
+.words button:hover, .words toggle:hover, .words button:checked, .words toggle:checked { color: var(--ink); }
+.masthead { padding: 26px 24px 18px 32px; }
+.masthead .words label.name { font-size: 34px; font-weight: 700; letter-spacing: -0.035em; }
+.masthead .words label.count { font-size: 12px; font-weight: 600; margin-top: 6px; }
+.narrow .masthead { padding: 18px 20px 10px 20px; }
+.narrow .masthead .words label.name { font-size: 26px; }
+.masthead entry { background: none; box-shadow: none; border-radius: 0; border-bottom: 2px solid var(--ink); padding: 0 2px; min-height: 32px; }
+.masthead entry:focus-within { outline: none; border-bottom-color: var(--ink); }
+.masthead dropdown > button, .masthead menubutton > button { background: none; box-shadow: none; font-weight: 600; }
+.controls { margin-left: -20px; }
+.narrow .notice { margin: 0 12px 4px 12px; }
+.notice { margin: 0 24px 6px 24px; padding: 4px 8px; border-radius: 0; font-weight: 500; }
+.notice label { text-decoration: underline; text-decoration-color: var(--dim); }
+
+gridview { background: none; padding: 4px 18px 24px 18px; }
+gridview child { background: none; padding: 14px; border-radius: 0; }
+gridview child:hover .art { opacity: 0.88; }
+.narrow gridview { padding: 4px 10px 20px 10px; }
+.narrow gridview child { padding: 10px; }
 .art { background: var(--faint); }
-.stand-in { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; padding: 12px; }
-.cell-title { font-weight: 700; letter-spacing: -0.01em; margin-top: 8px; }
-.line trough, .line progress { min-height: 4px; border-radius: 0; border: none; }
-.line trough { background: alpha(var(--ink), 0.18); }
-.line progress { background: var(--accent-bg-color); }
-gridview .line progress { background: var(--ink); }
-gridview .line trough { background: var(--paper); }
+.stand-in { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; padding: 14px; }
+.cell-title { font-weight: 700; letter-spacing: -0.01em; margin-top: 10px; }
+.line trough, .line progress { min-height: 5px; border-radius: 0; border: none; }
+.line trough { background: color-mix(in srgb, var(--ink) 30%, var(--paper)); }
+.line progress { background: var(--ink); }
 
-.bar { border-top: 1px solid var(--rule); }
-.bar .cell-title { margin-top: 0; }
-.bar button.open { border-radius: 0; padding: 10px 16px; font-weight: inherit; }
-
-.book-title { font-size: 44px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; }
-.book-title.long { font-size: 30px; letter-spacing: -0.03em; line-height: 1.08; }
-.narrow .book-title { font-size: 28px; letter-spacing: -0.03em; }
-.narrow .book-title.long { font-size: 21px; }
-.byline { font-size: 15px; color: var(--dim); }
-.chapter { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
-
-/* Everything takes a new book's colour in the same instant. */
-button.play, scale.place highlight { transition: none; }
+/* Heard is solid, the rest are ticks. */
+.ticks trough, scale.place trough { min-height: 12px; border: none; border-radius: 0; box-shadow: none; background: none;
+  background-image: repeating-linear-gradient(to right, var(--ink) 0px, var(--ink) 1px, transparent 1px, transparent 4px); }
+.ticks progress, scale.place highlight { min-height: 12px; border: none; border-radius: 0; background: var(--ink); }
 scale.place { padding: 8px 0; }
-scale.place trough { min-height: 6px; border-radius: 0; background: var(--faint); }
-scale.place highlight { min-height: 6px; border-radius: 0; background: var(--accent-bg-color); }
-scale.place slider { min-width: 4px; min-height: 22px; border-radius: 0; margin: -8px 0; background: var(--ink); box-shadow: none; }
+scale.place highlight { transition: none; }
+scale.place slider { min-width: 4px; min-height: 24px; border-radius: 0; margin: -6px 0; background: var(--ink); box-shadow: none; }
 
-button.play { min-width: 76px; min-height: 76px; padding: 0; border-radius: 0; background: var(--accent-bg-color); color: var(--accent-fg-color); }
-button.play:hover { background: color-mix(in srgb, var(--accent-bg-color) 88%, var(--ink)); }
-button.play image { -gtk-icon-size: 32px; }
-.bar button.play { min-width: 44px; min-height: 44px; }
-.bar button.play image { -gtk-icon-size: 20px; }
-button.skip { min-width: 60px; min-height: 76px; padding: 0; border-radius: 0; font-size: 19px; font-weight: 700; font-feature-settings: "tnum"; }
+button.play { min-width: 76px; min-height: 76px; padding: 0; border-radius: 999px; background: var(--ink); color: var(--paper); }
+button.play:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+button.play image { -gtk-icon-size: 30px; }
+button.skip { min-width: 56px; min-height: 56px; padding: 0; border-radius: 999px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; font-feature-settings: "tnum"; }
 
-.tools button { border-radius: 0; font-weight: 600; }
-.lists { border-top: 1px solid var(--rule); }
+.bar .cell-title { margin-top: 0; font-size: 19px; letter-spacing: -0.02em; }
+.bar button.open { border-radius: 0; padding: 0; font-weight: inherit; background: none; }
+.bar .art { background: none; }
+.bar button.play { min-width: 52px; min-height: 52px; }
+.bar button.play image { -gtk-icon-size: 22px; }
+
+.player headerbar { background: none; box-shadow: none; }
+.player headerbar button.back, .narrow .player headerbar { color: var(--on-field); }
+.narrow .player headerbar { background: var(--field); }
+.disc { background: var(--ink); border-radius: 9999px; }
+.book-title { font-size: 48px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.02; }
+.book-title.long { font-size: 34px; letter-spacing: -0.035em; line-height: 1.06; }
+.narrow .book-title { font-size: 32px; }
+.narrow .book-title.long { font-size: 25px; }
+.byline { font-size: 16px; font-weight: 600; }
+.chapter { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.tools button { background: none; box-shadow: none; border-radius: 0; font-weight: 600; }
+.beside button { padding-left: 0; padding-right: 0; }
+
+.lists .words { margin-left: -17px; }
+.lists .words toggle { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.lists .words separator { background: none; min-width: 0; margin: 0; }
 listview.chapters, .rows { background: none; }
-listview.chapters row { padding: 9px 12px; border-radius: 0; border-bottom: 1px solid var(--rule); }
-listview.chapters row:selected { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.lists scrolledwindow { margin-right: -18px; }
+.lists listview.chapters, .lists .rows { padding-right: 18px; }
+listview.chapters row { padding: 7px 0; border-radius: 0; background: none; color: var(--dim); }
+listview.chapters row:hover, listview.chapters row:selected { color: var(--ink); }
+listview.chapters row:selected { font-weight: 700; }
 listview.chapters row:selected .dim { color: inherit; }
-.rows row { border-bottom: 1px solid var(--rule); }
+.rows row { padding: 0; }
+.rows row > box.header { margin-left: 0; margin-right: 0; }
 
-.hero { font-size: 44px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; }
-.narrow .hero { font-size: 30px; }
+.hero { font-size: 48px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.02; }
+.narrow .hero { font-size: 32px; }
 .tile { padding: 0; }
 .days { border-bottom: 1px solid var(--ink); }
 .day { background: var(--ink); }
-.big-number { font-size: 56px; font-weight: 800; letter-spacing: -0.04em; font-feature-settings: "tnum"; }
+.big-number { font-size: 64px; font-weight: 700; letter-spacing: -0.045em; font-feature-settings: "tnum"; }
 "#;
 
 thread_local! {
     static PROVIDER: OnceCell<gtk::CssProvider> = const { OnceCell::new() };
-    static ACCENT: Cell<Option<Accent>> = const { Cell::new(None) };
+    static FIELD: Cell<Option<Rgb>> = const { Cell::new(None) };
 }
 
 pub fn start() {
@@ -105,29 +131,31 @@ fn pangocairo_map() -> pango::FontMap {
     gtk::Label::new(None).pango_context().font_map().expect("a label always has fonts")
 }
 
-pub fn set_accent(accent: Option<Accent>) {
-    if ACCENT.replace(accent) != accent {
+/// The colour of the open book. None for a grey one.
+pub fn set_field(color: Option<Rgb>) {
+    if FIELD.replace(color) != color {
         apply();
     }
 }
 
 fn apply() {
     let dark = adw::StyleManager::default().is_dark();
-    let (paper, ink, dim, rule, faint) = match dark {
-        true => (NIGHT, [242, 242, 242], [160, 160, 160], [44, 44, 44], [32, 32, 32]),
-        false => (PAPER, [17, 17, 17], [98, 98, 98], [224, 224, 224], [238, 238, 238]),
+    let [paper, ink, dim, rule, faint, card] = match dark {
+        true => ["#161616", "#e6e5e3", "#9f9e9b", "#303030", "#242424", "#212121"],
+        false => ["#e7e7e5", "#2a2929", "#5c5b5a", "#cfcfcc", "#d9d9d6", "#f1f1ef"],
     };
-    let accent = ACCENT.get().map_or(ink, |a| if dark { a.dark } else { a.light });
-    let on_accent = [PAPER, [0, 0, 0]].into_iter().max_by(|a, b| contrast(*a, accent).total_cmp(&contrast(*b, accent))).unwrap();
     let hex = |[r, g, b]: Rgb| format!("#{r:02x}{g:02x}{b:02x}");
     let mut css = String::from(":root {");
-    for name in ["window", "view", "headerbar", "sidebar", "secondary-sidebar"] {
-        css += &format!("--{name}-bg-color: {0}; --{name}-fg-color: {1}; --{name}-backdrop-color: {0};", hex(paper), hex(ink));
+    for name in ["window", "view", "headerbar", "sidebar", "secondary-sidebar", "dialog"] {
+        css += &format!("--{name}-bg-color: {paper}; --{name}-fg-color: {ink}; --{name}-backdrop-color: {paper};");
     }
     for (name, color) in [("paper", paper), ("ink", ink), ("dim", dim), ("rule", rule), ("faint", faint)] {
-        css += &format!("--{name}: {};", hex(color));
+        css += &format!("--{name}: {color};");
     }
-    css += &format!("--accent-bg-color: {0}; --accent-color: {0}; --accent-fg-color: {1}; }}", hex(accent), hex(on_accent));
+    css += &format!("--card-bg-color: {card}; --card-fg-color: {ink}; --popover-bg-color: {card}; --popover-fg-color: {ink};");
+    css += &format!("--accent-bg-color: {ink}; --accent-color: {ink}; --accent-fg-color: {paper};");
+    let field = FIELD.get().unwrap_or([74, 74, 73]);
+    css += &format!("--field: {}; --on-field: {}; }}", hex(field), hex(words_on(field)));
     css += RULES;
     PROVIDER.with(|p| {
         if let Some(provider) = p.get() {

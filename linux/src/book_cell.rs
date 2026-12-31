@@ -34,7 +34,7 @@ mod imp {
             let cell = self.obj();
             cell.set_orientation(gtk::Orientation::Vertical);
             cell.set_valign(gtk::Align::Start);
-            cell.set_width_request(150);
+            cell.set_width_request(156);
             self.stand_in.add_css_class("stand-in");
             self.stand_in.set_halign(gtk::Align::Start);
             self.stand_in.set_valign(gtk::Align::Start);

@@ -1,4 +1,4 @@
-//! The library: sections as big words on the left, covers on the right.
+//! The library: sections as big words along the top, covers below, the open book at the bottom.
 
 use crate::app;
 use crate::book_cell::BookCell;
@@ -20,18 +20,18 @@ pub enum Section {
 
 pub struct LibraryPage {
     pub page: adw::NavigationPage,
-    pub split: adw::NavigationSplitView,
+    /// The words and the tools: side by side, or one above the other in a narrow window.
+    pub top: gtk::Box,
     pub search: gtk::SearchEntry,
     pub bar: Bar,
-    sections: gtk::ListBox,
+    sections: adw::WrapBox,
     /// What the rows of `sections` stand for: section, name and number of books.
     rows: RefCell<Vec<(Section, String, usize)>>,
     section: RefCell<Option<Section>>,
     sort: gtk::DropDown,
-    content: adw::NavigationPage,
     stack: gtk::Stack,
     status: gtk::Label,
-    banner: adw::Banner,
+    notice: gtk::Button,
     pub grid: gtk::GridView,
     model: gio::ListStore,
     shown: RefCell<Vec<Entry>>,
@@ -74,7 +74,7 @@ fn message(title: &str, text: &str, button: Option<(&str, &str)>) -> gtk::Box {
 
 impl Bar {
     fn new() -> Self {
-        let cover = gtk::Image::builder().pixel_size(48).css_classes(["art"]).build();
+        let cover = gtk::Image::builder().pixel_size(92).css_classes(["art"]).build();
         let title = left("", &["cell-title"]);
         let place = left("", &["dim", "numbers"]);
         for label in [&title, &place] {
@@ -83,38 +83,27 @@ impl Bar {
         let words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         words.append(&title);
         words.append(&place);
-        let inside = gtk::Box::builder().spacing(14).build();
+        let progress = gtk::ProgressBar::builder().css_classes(["ticks"]).valign(gtk::Align::Center).hexpand(true).build();
+        let inside = gtk::Box::builder().spacing(20).build();
         inside.append(&cover);
         inside.append(&words);
+        inside.append(&progress);
         let open =
             gtk::Button::builder().child(&inside).hexpand(true).action_name("app.show-player").css_classes(["flat", "open"]);
         let play = crate::player_page::play_button();
         play.set_valign(gtk::Align::Center);
-        play.set_margin_end(16);
-        let row = gtk::Box::builder().build();
+        play.set_margin_end(32);
+        let row = gtk::Box::builder().spacing(24).css_classes(["bar", "field"]).build();
         row.append(&open.tooltip_text("Open the player").build());
         row.append(&play);
-        let progress = gtk::ProgressBar::builder().css_classes(["line"]).build();
-        let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["bar"]).build();
-        all.append(&progress);
-        all.append(&row);
-        let revealer = gtk::Revealer::builder().child(&all).transition_type(gtk::RevealerTransitionType::SlideUp).build();
+        let revealer = gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::SlideUp).build();
         Bar { revealer, cover, title, place, progress, play }
     }
 }
 
 impl LibraryPage {
     pub fn new() -> Self {
-        let sections = gtk::ListBox::builder().css_classes(["sections"]).build();
-        sections.connect_row_selected(|_, row| {
-            let (app, Some(row)) = (app(), row) else { return };
-            if !app.library.refreshing.get() {
-                app.library.select(row.index() as usize);
-            }
-        });
-        sections.connect_row_activated(|_, _| app().library.split.set_show_content(true));
-        let tools = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        tools.append(&sections);
+        let sections = adw::WrapBox::builder().child_spacing(22).line_spacing(4).hexpand(true).css_classes(["words"]).build();
         let menu = gio::Menu::new();
         let part = gio::Menu::new();
         part.append(Some("New Shelf…"), Some("app.new-shelf"));
@@ -131,19 +120,13 @@ impl LibraryPage {
             .primary(true)
             .tooltip_text("Menu")
             .build();
-        let header = adw::HeaderBar::builder().show_title(false).build();
-        header.pack_start(&menu);
-        let side = adw::ToolbarView::new();
-        side.add_top_bar(&header);
-        side.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&tools).build()));
-        let side = adw::NavigationPage::builder().child(&side).title("Library").tag("sections").build();
 
         let model = gio::ListStore::new::<glib::BoxedAnyObject>();
         let grid = gtk::GridView::builder()
             .model(&gtk::NoSelection::new(Some(model.clone())))
             .factory(&factory())
             .min_columns(2)
-            .max_columns(6)
+            .max_columns(8)
             .single_click_activate(true)
             // The cells' natural height is a square cover and its words.
             .vscroll_policy(gtk::ScrollablePolicy::Natural)
@@ -156,7 +139,12 @@ impl LibraryPage {
                 app.open(&entry, true);
             }
         });
-        let search = gtk::SearchEntry::builder().placeholder_text("Title, author or narrator").hexpand(true).build();
+        let search = gtk::SearchEntry::builder()
+            .placeholder_text("Title, author or narrator")
+            .hexpand(true)
+            .width_chars(6)
+            .max_width_chars(24)
+            .build();
         search.connect_search_changed(|_| app().library.fill());
         search.set_search_delay(0);
         search.connect_activate(|_| {
@@ -173,9 +161,14 @@ impl LibraryPage {
             let _ = app.lib.set_setting("sort", Some(SORTS[sort.selected() as usize]));
             app.library.fill();
         });
-        let header =
-            adw::HeaderBar::builder().title_widget(&adw::Clamp::builder().maximum_size(420).child(&search).build()).build();
-        header.pack_end(&sort);
+        let tools = gtk::Box::builder().spacing(6).valign(gtk::Align::Start).hexpand(false).build();
+        for tool in [search.upcast_ref::<gtk::Widget>(), sort.upcast_ref(), menu.upcast_ref()] {
+            tools.append(tool);
+        }
+        tools.append(&gtk::WindowControls::new(gtk::PackType::End));
+        let top = gtk::Box::builder().spacing(16).css_classes(["masthead"]).build();
+        top.append(&sections);
+        top.append(&tools);
 
         let status = left("", &["dim", "numbers"]);
         let reading = message("Reading your books", "This takes a while only the first time.", None);
@@ -209,34 +202,28 @@ impl LibraryPage {
         );
         stack.add_named(&message("Nothing found", "No title, author or narrator matches.", None), Some("no-match"));
         stack.add_named(&message("Nothing here yet", "Books turn up here by themselves.", None), Some("empty"));
-        let banner = adw::Banner::builder().button_label("Compare").action_name("app.questions").build();
+        let notice = gtk::Button::builder().action_name("app.questions").halign(gtk::Align::Start);
+        let notice = notice.css_classes(["flat", "notice"]).visible(false).build();
         let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        body.append(&banner);
+        body.append(&notice);
         body.append(&stack);
-        let main = adw::ToolbarView::new();
-        main.add_top_bar(&header);
-        main.set_content(Some(&body));
-        let content = adw::NavigationPage::builder().child(&main).title("Books").tag("books").build();
-
-        let split = adw::NavigationSplitView::builder().sidebar(&side).content(&content).show_content(true);
-        let split = split.min_sidebar_width(210.0).max_sidebar_width(270.0).sidebar_width_fraction(0.23).build();
         let bar = Bar::new();
-        let all = adw::ToolbarView::builder().content(&split).build();
+        let all = adw::ToolbarView::builder().content(&body).build();
+        all.add_top_bar(&gtk::WindowHandle::builder().child(&top).build());
         all.add_bottom_bar(&bar.revealer);
         let page = adw::NavigationPage::builder().child(&all).title("Library").tag("library").build();
         LibraryPage {
             page,
-            split,
+            top,
             search,
             bar,
             sections,
             rows: RefCell::default(),
             section: RefCell::default(),
             sort,
-            content,
             stack,
             status,
-            banner,
+            notice,
             grid,
             model,
             shown: RefCell::default(),
@@ -277,10 +264,12 @@ impl LibraryPage {
         drop(section);
         if *self.rows.borrow() != rows {
             self.refreshing.set(true);
-            self.sections.remove_all();
-            for (i, (section, name, count)) in rows.iter().enumerate() {
-                let shelf = matches!(section, Section::Shelf(_));
-                let words = gtk::Box::builder().spacing(6).build();
+            while let Some(word) = self.sections.first_child() {
+                self.sections.remove(&word);
+            }
+            let mut first: Option<gtk::ToggleButton> = None;
+            for (i, (_, name, count)) in rows.iter().enumerate() {
+                let words = gtk::Box::builder().spacing(4).build();
                 let name = left(name, &["name"]);
                 name.set_ellipsize(pango::EllipsizeMode::End);
                 words.append(&name);
@@ -291,25 +280,25 @@ impl LibraryPage {
                         .css_classes(["count", "numbers"])
                         .build(),
                 );
-                let row = gtk::ListBoxRow::builder().child(&words).build();
-                if shelf {
-                    row.add_css_class("shelf");
-                    if i > 0 && !matches!(rows[i - 1].0, Section::Shelf(_)) {
-                        row.set_margin_top(18);
+                let word = gtk::ToggleButton::builder().child(&words).active(i == selected).build();
+                word.set_group(first.as_ref());
+                first.get_or_insert(word.clone());
+                word.connect_toggled(move |word| {
+                    let library = &crate::app().library;
+                    if word.is_active() && !library.refreshing.get() {
+                        library.select(i);
                     }
-                }
-                self.sections.append(&row);
+                });
+                self.sections.append(&word);
             }
             self.rows.replace(rows);
-            self.sections.select_row(self.sections.row_at_index(selected as i32).as_ref());
             self.refreshing.set(false);
         }
-        self.banner.set_revealed(questions > 0);
-        self.banner.set_title(if questions == 1 {
-            "Two of your books may be the same"
-        } else {
-            "Some of your books may be the same"
-        });
+        self.notice.set_visible(questions > 0);
+        let which = if questions == 1 { "Two" } else { "Some" };
+        let words = left(&format!("{which} of your books may be the same. Compare them"), &[]);
+        words.set_wrap(true);
+        self.notice.set_child(Some(&words));
         self.fill();
     }
 
@@ -351,8 +340,6 @@ impl LibraryPage {
             true => "none",
         };
         self.stack.set_visible_child_name(page);
-        let name = self.rows.borrow().iter().find(|r| r.0 == section).map(|r| r.1.clone());
-        self.content.set_title(&name.unwrap_or_default());
         if *self.shown.borrow() != list {
             let items: Vec<glib::BoxedAnyObject> = list.iter().cloned().map(glib::BoxedAnyObject::new).collect();
             self.shown.replace(list);

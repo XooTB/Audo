@@ -15,7 +15,7 @@ mod place;
 mod records;
 mod sync;
 
-pub use art::{Accent, NIGHT, PAPER, Picture, Rgb, Thumb, contrast, picture};
+pub use art::{Picture, Rgb, Thumb, picture, words_on};
 pub use books::{Book, BookFile, cover};
 pub use file::{FileInfo, read_file};
 pub use history::{Bookmark, Listening, Resume, Session, Shelf, Stats, rewind_after};

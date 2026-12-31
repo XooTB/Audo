@@ -8,19 +8,26 @@ use std::io::Cursor;
 
 pub(crate) const TABLES: &str = "
     CREATE TABLE IF NOT EXISTS cover (
-        audio_id TEXT PRIMARY KEY, jpeg BLOB, light INTEGER, dark INTEGER) STRICT;";
+        audio_id TEXT PRIMARY KEY, jpeg BLOB, color INTEGER) STRICT;";
 
 /// Sharp at 180 points on a screen with double density.
 const THUMB: u32 = 360;
 
-/// Text and controls need this much contrast to be readable (WCAG AA).
-const READABLE: f64 = 4.5;
-
 pub type Rgb = [u8; 3];
 
-/// The backgrounds the colours are made for.
-pub const PAPER: Rgb = [255, 255, 255];
-pub const NIGHT: Rgb = [14, 14, 14];
+const LIGHT_WORDS: Rgb = [241, 240, 238];
+const DARK_WORDS: Rgb = [28, 27, 27];
+
+/// The colour for words on a book's colour.
+pub fn words_on(color: Rgb) -> Rgb {
+    if contrast(color, LIGHT_WORDS) > contrast(color, DARK_WORDS) { LIGHT_WORDS } else { DARK_WORDS }
+}
+
+/// Enough for small and slightly faded words, too (WCAG AA asks for 4.5).
+const READABLE: f64 = 6.0;
+
+/// Covers shout. The colour taken from them doesn't.
+const CALM: f64 = 0.42;
 
 pub struct Picture {
     pub width: u32,
@@ -29,17 +36,10 @@ pub struct Picture {
     pub rgb: Vec<u8>,
 }
 
-/// The cover's main colour, made readable on a light and on a dark background.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Accent {
-    pub light: Rgb,
-    pub dark: Rgb,
-}
-
 pub struct Thumb {
     pub picture: Picture,
-    /// None for a cover without colour.
-    pub accent: Option<Accent>,
+    /// The cover's main hue, calm enough for `words_on` it. None for a grey cover.
+    pub color: Option<Rgb>,
 }
 
 /// The whole cover, at most `max` pixels on a side.
@@ -64,16 +64,13 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<RgbImage> {
 impl Library {
     /// A small square cover. Made on first use, so call this away from the UI.
     pub fn thumb(&self, audio_id: &str) -> Result<Option<Thumb>> {
-        type Row = (Option<Vec<u8>>, Option<u32>, Option<u32>);
+        type Row = (Option<Vec<u8>>, Option<u32>);
         let known: Option<Row> = self
             .db
-            .query_row("SELECT jpeg, light, dark FROM cover WHERE audio_id = ?", [audio_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
+            .query_row("SELECT jpeg, color FROM cover WHERE audio_id = ?", [audio_id], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()?;
-        if let Some((jpeg, light, dark)) = known {
-            let accent = light.zip(dark).map(|(light, dark)| Accent { light: unpack(light), dark: unpack(dark) });
-            return Ok(jpeg.and_then(|j| decode(&j)).map(|image| Thumb { picture: raw(image), accent }));
+        if let Some((jpeg, color)) = known {
+            return Ok(jpeg.and_then(|j| decode(&j)).map(|image| Thumb { picture: raw(image), color: color.map(unpack) }));
         }
         let book = self.book(audio_id)?;
         let small = cover(&book)
@@ -82,16 +79,13 @@ impl Library {
         if small.is_none() && std::fs::File::open(&book.files[0].path).is_err() {
             return Ok(None); // the disk is away, so nobody knows
         }
-        let accent = small.as_ref().and_then(accent);
+        let color = small.as_ref().and_then(color);
         let mut jpeg = None;
         if let Some(image) = &small {
             JpegEncoder::new_with_quality(jpeg.insert(vec![]), 88).encode_image(image)?;
         }
-        self.db.execute(
-            "INSERT OR REPLACE INTO cover VALUES (?, ?, ?, ?)",
-            params![audio_id, jpeg, accent.map(|a| pack(a.light)), accent.map(|a| pack(a.dark))],
-        )?;
-        Ok(small.map(|image| Thumb { picture: raw(image), accent }))
+        self.db.execute("INSERT OR REPLACE INTO cover VALUES (?, ?, ?)", params![audio_id, jpeg, color.map(pack)])?;
+        Ok(small.map(|image| Thumb { picture: raw(image), color }))
     }
 }
 
@@ -105,7 +99,7 @@ fn unpack(rgb: u32) -> Rgb {
 }
 
 /// The hue that covers most of the picture, counting strong colours more than faint ones.
-fn accent(image: &RgbImage) -> Option<Accent> {
+fn color(image: &RgbImage) -> Option<Rgb> {
     const BINS: usize = 24;
     let mut bins = [(0.0, [0.0; 3]); BINS];
     let mut looked_at = 0.0;
@@ -126,24 +120,15 @@ fn accent(image: &RgbImage) -> Option<Accent> {
     if weight < looked_at * 0.01 {
         return None;
     }
-    let color = sum.map(|s| (s / weight) as u8);
-    Some(Accent { light: readable(color, PAPER), dark: readable(color, NIGHT) })
-}
-
-/// The same hue, darker or lighter until it can be read on the background.
-fn readable(color: Rgb, background: Rgb) -> Rgb {
-    let (hue, saturation, mut lightness) = hsl(color);
-    let step = if luminance(background) > 0.5 { -0.01 } else { 0.01 };
-    loop {
-        let out = from_hsl(hue, saturation, lightness);
-        if contrast(out, background) >= READABLE || !(0.0..=1.0).contains(&lightness) {
-            return out;
-        }
-        lightness += step;
+    let (hue, saturation, _) = hsl(sum.map(|s| (s / weight) as u8));
+    if (36.0..78.0).contains(&hue) {
+        return Some(from_hsl(hue, saturation.min(CALM), 0.52)); // a dark yellow is mud
     }
+    let darker = (0..45).map(|step| from_hsl(hue, saturation.min(CALM), 0.45 - step as f64 * 0.01));
+    darker.into_iter().find(|c| contrast(*c, LIGHT_WORDS) >= READABLE)
 }
 
-pub fn contrast(a: Rgb, b: Rgb) -> f64 {
+fn contrast(a: Rgb, b: Rgb) -> f64 {
     let (a, b) = (luminance(a) + 0.05, luminance(b) + 0.05);
     a.max(b) / a.min(b)
 }
@@ -193,22 +178,24 @@ mod tests {
     }
 
     #[test]
-    fn the_accent_is_the_main_hue_and_readable() {
-        // Mostly black and white, with some yellow and a little blue: like many covers.
-        let image = RgbImage::from_fn(100, 100, |x, y| {
-            image::Rgb(match (x, y) {
-                (..20, _) => [250, 210, 20],
-                (20..25, _) => [20, 60, 220],
-                (_, ..50) => [0, 0, 0],
-                _ => [255, 255, 255],
-            })
-        });
-        let accent = accent(&image).unwrap();
-        for (color, background) in [(accent.light, PAPER), (accent.dark, NIGHT)] {
-            assert!((40.0..60.0).contains(&hsl(color).0), "{color:?} is not yellow");
-            assert!(contrast(color, background) >= READABLE);
+    fn the_color_is_the_main_hue_and_calm() {
+        // Mostly black and white, with some of a colour and a little blue: like many covers.
+        for (r, g, b, hue) in [(250, 210, 20, 50.0), (220, 20, 20, 0.0), (20, 200, 60, 133.0), (250, 120, 200, 323.0)] {
+            let image = RgbImage::from_fn(100, 100, |x, y| {
+                image::Rgb(match (x, y) {
+                    (..20, _) => [r, g, b],
+                    (20..25, _) => [20, 60, 220],
+                    (_, ..50) => [0, 0, 0],
+                    _ => [255, 255, 255],
+                })
+            });
+            let color = color(&image).unwrap();
+            let (h, s, _) = hsl(color);
+            let apart = ((h - hue + 180.0).rem_euclid(360.0) - 180.0).abs();
+            assert!(apart < 4.0, "{color:?} has another hue");
+            assert!(s <= CALM + 0.02 && contrast(color, words_on(color)) >= READABLE, "{color:?}");
         }
         let grey = RgbImage::from_pixel(50, 50, image::Rgb([120, 121, 120]));
-        assert!(super::accent(&grey).is_none());
+        assert!(color(&grey).is_none());
     }
 }

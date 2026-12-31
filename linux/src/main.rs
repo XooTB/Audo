@@ -150,7 +150,8 @@ impl App {
         self.actions(gtk);
         self.keys();
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 760sp").unwrap());
-        narrow.add_setter(&self.library.split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&self.library.top, "orientation", Some(&gtk::Orientation::Vertical.to_value()));
+        narrow.add_setter(&self.library.bar.progress, "visible", Some(&false.to_value()));
         narrow.add_setter(&self.player.layouts, "layout-name", Some(&"narrow".to_value()));
         let window = self.window.downgrade();
         narrow.connect_apply(move |_| window.upgrade().unwrap().add_css_class("narrow"));
@@ -470,7 +471,7 @@ impl App {
             }
             let small = covers::small(book.audio_id.clone()).await;
             if still(&app) {
-                theme::set_accent(small.as_ref().and_then(|s| s.1));
+                theme::set_field(small.as_ref().and_then(|s| s.1));
                 let cover = small.map(|s| s.0);
                 app.library.bar.cover.set_paintable(cover.as_ref());
                 app.player.show_cover(cover.as_ref());

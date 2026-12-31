@@ -578,6 +578,10 @@ fn tour() {
         app.lib.add_folder(books.as_ref()).unwrap();
         app.rescan();
         until("the first books", || !app.entries.borrow().is_empty() && !app.scanning()).await;
+        // The test display is small, but a window may ask for more: AUDO_SIZE=1900x1040
+        if let Some((w, h)) = std::env::var("AUDO_SIZE").ok().as_deref().and_then(|s| s.split_once('x')) {
+            app.window.set_size_request(w.parse().unwrap(), h.parse().unwrap());
+        }
         wait(2500).await;
         shot("library").await;
         let pick: Vec<_> = app.entries.borrow().iter().step_by(9).take(6).cloned().collect();
@@ -596,6 +600,7 @@ fn tour() {
         app.library.focus_books();
         wait(500).await;
         shot("library-listening").await;
+        app.window.set_size_request(360, 300);
         app.window.set_default_size(400, 780);
         until("narrow", || app.window.has_css_class("narrow")).await;
         wait(1000).await;

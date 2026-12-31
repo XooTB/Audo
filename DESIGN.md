@@ -22,7 +22,7 @@ Section 15 says what is built so far, and where it differs from this plan.
 | Server cost | Free for users, with fair limits |
 | Own server | Allowed, through an advanced setting |
 | Privacy | HTTPS, strict separation between users, no analytics |
-| Look | Strict and typographic, with the cover supplying the one accent colour |
+| Look | Strict and typographic, with one calm field of colour taken from the cover |
 | Licence | MPL-2.0 for core and apps, AGPL-3.0 for the server |
 | Code | Private until the Linux app plays and syncs, then public |
 | Commits | Only ever made as the owner, with no AI credit anywhere. Enforced by a gate (section 14) |
@@ -138,7 +138,12 @@ This runs on the device, against the list of books already in your account.
 
 **Screens:** Library (continue listening, all books, on your other devices), Player, Chapters and bookmarks, Stats, Settings and account, First run.
 
-**Look:** strict grid, big left-aligned type, no shadows or gradients, light and dark. One open-licensed typeface is shipped in all three apps so they read as one product. Standard platform navigation and controls sit underneath. The accent colour from the cover is adjusted until its contrast is readable.
+**Look:** strict grid, big left-aligned type, no shadows or gradients, light and dark. One open-licensed typeface is shipped in all three apps so they read as one product. Standard platform navigation and controls sit underneath.
+
+- **One field of colour.** It belongs to the open book: half of the player, and the band at the bottom of the library. It takes the cover's main hue, toned down, with light or dark words on it, whichever reads better. Grey covers get a grey field. Everything else is ink on paper, buttons and switches included.
+- **Player:** the cover on its field, then a big title, a ticked progress line that fills up solid, a round play button, and chapters as plain lines. The current one is bold.
+- **Library:** sections and shelves are big words along the top, and the covers get the full width. No sidebar, no boxes.
+- **In a narrow window** the same parts stand one above the other.
 
 **Accessibility:** full keyboard use, screen reader labels, and respect for system text size and reduced motion.
 
@@ -224,8 +229,8 @@ The rule is in `AGENTS.md`, section 1. Two layers enforce it with the same scrip
 Steps 1, 3 and 4 were built without the owner at hand, so these choices are still open to objection.
 
 **Waiting for the owner**
-- **The look was never approved.** Step 2, the mockups, was skipped: the real app was built instead and can be judged directly.
-- The gate is written and tested, but not installed. Nothing has been committed.
+- **The look isn't approved yet.** The first version was turned down on 31 December 2026: loud blocks of accent colour, an empty sidebar and small covers. Section 7 describes the second.
+- The gate is written and tested, but not installed. Until it is, commits go straight to `main` on this computer and nothing is pushed.
 - The server has only run on this computer. The files for Fly, the running backup and the Flatpak recipe have never been used.
 
 **Not built yet**
@@ -250,7 +255,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 | Server limits | 120 requests at once and then 2 a second for each device, twice that for all devices of a person. 1,000 records per exchange, 50 MB per person | One broken device must not lock out the others |
 | AudiobookDB | Not used | Read on 31 December 2026: covers are excluded from its licence, and an app like this needs registration, plus a key from each user |
 | Reading files | One at a time | Several at once took twice as long on a hard disk |
-| Accent and small covers | Made in the core | The same on every platform |
+| Book colours and small covers | Made in the core | The same on every platform |
 | Typeface | Adwaita Sans, under the open OFL licence | Neutral, and good with numbers |
 | Needs | GTK 4.16 and libadwaita 1.7. Older systems use the Flatpak | Released in 2024 and 2025 |
 

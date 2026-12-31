@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::UNIX_EPOCH;
 
 /// Raise when `read_file` or `group` starts giving different answers, so everything is read again.
-const READER: i64 = 2;
+const READER: i64 = 3;
 
 const AUDIO: [&str; 8] = ["m4b", "m4a", "mp3", "aac", "opus", "ogg", "flac", "mp4"];
 const IMAGES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
@@ -100,15 +100,15 @@ impl Library {
                 audio_id TEXT PRIMARY KEY, folder TEXT NOT NULL, first_file TEXT NOT NULL,
                 missing INTEGER NOT NULL DEFAULT 0, book TEXT NOT NULL) STRICT;",
         )?;
+        let reader: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if reader != READER {
+            db.execute_batch("DELETE FROM file; UPDATE folder SET seen = NULL; DROP TABLE IF EXISTS cover;")?;
+            db.pragma_update(None, "user_version", READER)?;
+        }
         db.execute_batch(records::TABLES)?;
         db.execute_batch(art::TABLES)?;
         db.execute_batch(lookup::TABLES)?;
         db.execute_batch(sync::TABLES)?;
-        let reader: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if reader != READER {
-            db.execute_batch("DELETE FROM file; UPDATE folder SET seen = NULL;")?;
-            db.pragma_update(None, "user_version", READER)?;
-        }
         Ok(Self { db })
     }
 

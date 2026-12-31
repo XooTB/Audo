@@ -135,8 +135,8 @@ fn covers() {
     for _ in 0..2 {
         let thumb = lib.thumb(&inside.audio_id).unwrap().unwrap();
         assert_eq!((thumb.picture.width, thumb.picture.height), (360, 360));
-        let red = thumb.accent.unwrap().light;
-        assert!(red[0] > 180 && red[1] < 60 && red[2] < 60, "{red:?}");
+        let [r, g, b] = thumb.color.unwrap();
+        assert!(r > 100 && g < 80 && b < 80, "{r} {g} {b} is not a calm red");
     }
     assert!(lib.thumb(&id(&lib, "loose")).unwrap().is_none());
     assert!(lib.thumb(&id(&lib, "other")).unwrap().is_none());
@@ -356,4 +356,26 @@ fn taking_a_folder_out_while_it_is_read() {
     assert!(lib.entries().unwrap().is_empty());
     lib.add_folder(&dir.0.join("books")).unwrap();
     assert_eq!(lib.rescan().unwrap().books, 1);
+}
+
+#[test]
+fn a_library_from_an_older_version() {
+    let dir = Folder::new();
+    mp3(&dir, "Books/1.mp3", 9, &[("album", "Dune"), ("artist", "Frank Herbert")]);
+    let file = dir.path("library.db");
+    let mut lib = Library::open(&file).unwrap();
+    lib.add_folder(&dir.path("Books")).unwrap();
+    lib.rescan().unwrap();
+    let book = books(&lib).remove(0);
+    listen(&lib, &book, 1500);
+    drop(lib);
+    let old = rusqlite::Connection::open(&file).unwrap();
+    old.execute_batch("DROP TABLE cover; CREATE TABLE cover (old TEXT); PRAGMA user_version = 2;").unwrap();
+    drop(old);
+
+    let mut lib = Library::open(&file).unwrap();
+    lib.rescan().unwrap();
+    assert_eq!(books(&lib), std::slice::from_ref(&book));
+    assert_eq!(lib.resume(&book).unwrap().unwrap().position_ms, 1500);
+    lib.thumb(&book.audio_id).unwrap();
 }
