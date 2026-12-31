@@ -139,6 +139,7 @@ fn a_place_picked_while_nothing_plays() {
     let mut picked = None;
     for to in [30_000, 90_000, 60_000] {
         picked = Some(lib.pick(picked.take(), &m4b, to).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(5)); // looking for a place isn't listening
     }
     assert_eq!(lib.sessions(&m4b.audio_id).unwrap().len(), 1, "only the last one is kept");
     let resume = lib.resume(&m4b).unwrap().unwrap();

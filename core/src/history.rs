@@ -168,20 +168,24 @@ impl Library {
     pub fn pick(&self, before: Option<Listening>, book: &Book, position_ms: u64) -> Result<Listening> {
         let mut listening = before.map_or_else(|| self.start_listening(book, position_ms), Ok)?;
         listening.session.from_ms = position_ms;
-        listening.heard = Instant::now();
-        self.extend(&mut listening, book, position_ms, 0.0)?;
+        self.move_to(&mut listening, book, position_ms, 0.0)?; // without any time: nothing was heard
         Ok(listening)
     }
 
     fn extend(&self, listening: &mut Listening, book: &Book, position_ms: u64, speed: f64) -> Result<()> {
+        // A computer that slept in between was not playing.
+        let heard = std::mem::replace(&mut listening.heard, Instant::now()).elapsed().as_millis().min(60_000);
+        listening.session.listened_ms += heard as u64;
+        self.move_to(listening, book, position_ms, speed)
+    }
+
+    fn move_to(&self, listening: &mut Listening, book: &Book, position_ms: u64, speed: f64) -> Result<()> {
         let now = now(&self.db);
         let corrected = clock_offset(&self.db) - std::mem::replace(&mut listening.clock_offset, clock_offset(&self.db));
         let s = &mut listening.session;
         s.started_at += corrected;
         s.ended_at += corrected;
         s.speed = speed;
-        // A computer that slept in between was not playing.
-        s.listened_ms += std::mem::replace(&mut listening.heard, Instant::now()).elapsed().as_millis().min(60_000) as u64;
         s.ended_at = now.max(s.ended_at + 1); // always later, or other devices wouldn't notice
         s.place = book.place(position_ms);
         put(&self.db, "session", &listening.id, s)
