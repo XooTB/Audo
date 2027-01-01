@@ -1,7 +1,7 @@
 //! Plays generated books without a window and without sound.
 
 use crate::common::{Folder, Make};
-use crate::playback::{Playback, Sleep, Update};
+use crate::playback::{News, Playback, Sleep, Update};
 use audo_core::{Book, Library};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -246,6 +246,45 @@ fn next_chapter_while_paused() {
         drop(p);
         assert_eq!(lib.resume(&book).unwrap().unwrap().position_ms, book.chapters[3].start_ms, "a picked place is kept");
     }
+}
+
+/// Dune and Emma, and the player after a place was picked in Dune and Emma was opened.
+fn picked_in_another_book(dir: &Folder) -> (Library, Book, Book, Playback) {
+    for (tone, name) in [(1, "Dune"), (2, "Emma")] {
+        let args = ["-c:a", "libmp3lame", "-b:a", "64k"];
+        Make { seconds: 8.0, tone, tags: &[("title", name)], args: &args, ..Default::default() }
+            .to(&dir.path(&format!("{name}/a.mp3")));
+    }
+    let (lib, dune) = library(&dir.0);
+    let emma = lib.book(&lib.entries().unwrap()[1].audio_id).unwrap();
+    assert_eq!((dune.title.as_str(), emma.title.as_str()), ("Dune", "Emma"));
+    let mut p = Playback::new(Some("null"), &[]).unwrap();
+    p.open(&lib, dune.clone()).unwrap();
+    p.seek(&lib, 1000).unwrap();
+    p.open(&lib, emma.clone()).unwrap();
+    (lib, dune, emma, p)
+}
+
+#[test]
+fn a_picked_place_stays_with_its_book() {
+    let dir = Folder::new();
+    let (lib, dune, emma, mut p) = picked_in_another_book(&dir);
+    p.seek(&lib, 5000).unwrap();
+    let place = |book: &Book| lib.resume(book).unwrap().map(|r| r.place_ms);
+    assert_eq!((place(&dune), place(&emma)), (Some(1000), Some(5000)));
+}
+
+#[test]
+fn a_place_picked_in_another_book_doesnt_stop_following() {
+    let dir = Folder::new();
+    let (lib, _, emma, mut p) = picked_in_another_book(&dir);
+    let me = lib.device().unwrap();
+    lib.set_setting("device", Some("another")).unwrap();
+    let there = lib.start_listening(&emma, 0).unwrap();
+    lib.stop_listening(there, &emma, 3000).unwrap();
+    lib.set_setting("device", Some(&me)).unwrap();
+    assert_eq!(p.news(&lib).unwrap(), News::Followed);
+    assert_eq!(p.position(), 3000);
 }
 
 #[test]

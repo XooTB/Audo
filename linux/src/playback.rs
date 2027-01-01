@@ -189,6 +189,7 @@ impl Playback {
     pub fn open(&mut self, lib: &Library, book: Book) -> Result<()> {
         self.pause(lib)?;
         self.sleep = None;
+        self.picked = None; // that was in the book before
         self.speed = self.saving.check(lib.speed(&book.audio_id)).unwrap_or(1.0);
         self.mpv.set("speed", &self.speed.to_string());
         let resume = self.saving.check(lib.resume(&book)).flatten();
