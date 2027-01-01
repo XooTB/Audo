@@ -197,8 +197,8 @@ Each step is finished before the next begins.
 Needed in steps 1 to 3:
 - The path to your audiobook folder
 
-Needed before anything is pushed to GitHub:
-- Installing the commit gate, which asks for your password, and the GitHub settings in section 14
+Needed to make the commit rule watertight:
+- The GitHub rulesets in section 14
 
 Needed before the server goes live:
 - The domain you own
@@ -233,7 +233,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 
 **Waiting for the owner**
 - **The look isn't approved yet.** The first version was turned down on 31 December 2026: loud blocks of accent colour, an empty sidebar and small covers. Section 7 describes the second.
-- The gate is written and tested, but not installed. Until it is, commits go straight to `main` on this computer and nothing is pushed.
+- The gate is installed and publishes to github.com/XooTB/Audo, which is public, since 1 January 2027. The GitHub rulesets of section 14 are still to be added: until then an agent could push around the gate with the owner's SSH key.
 - The server runs at audo.fly.dev since 1 January 2027, for trying out. The owner's account works there. Two devices haven't been tried against it yet, only in the tests. Without an email service, codes are only in the server's log.
 - The Flatpak recipe has never been used.
 
