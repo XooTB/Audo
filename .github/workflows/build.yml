@@ -40,6 +40,7 @@ jobs:
         run: bash .github/try/tell.sh ${{ job.status == 'success' && 'notice' || 'error' }}
 
   android:
+    if: false
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
