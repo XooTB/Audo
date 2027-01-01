@@ -2,11 +2,14 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [try-ci]
     paths-ignore: ['**.md', 'gate/**', 'server/**']
     tags: ['v*']
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash .github/try/log.sh {0}
 
 jobs:
   linux:
@@ -26,8 +29,15 @@ jobs:
           flatpak install -y --noninteractive ./audo-linux-x86_64.flatpak
           code=0; xvfb-run -a dbus-run-session -- timeout 15 flatpak run dev.audo.Audo || code=$?
           test $code = 124 # still running when its time was up
+      - name: Formats
+        run: |
+          cp -r .github/try /tmp/try
+          flatpak run --command=sh dev.audo.Audo -c 'ldd /app/bin/audo | grep "not found"; ls -la /app/bin /app/lib | head -40' || true
+          flatpak run --filesystem=/tmp/try --command=python3 dev.audo.Audo /tmp/try/play.py
       - uses: actions/upload-artifact@v7
         with: {name: linux, path: audo-linux-x86_64.flatpak, if-no-files-found: error, retention-days: 7}
+      - if: always()
+        run: bash .github/try/tell.sh ${{ job.status == 'success' && 'notice' || 'error' }}
 
   android:
     runs-on: ubuntu-24.04
@@ -54,6 +64,8 @@ jobs:
           mv build/outputs/apk/release/audo-release.apk ../audo-android-arm64.apk
       - uses: actions/upload-artifact@v7
         with: {name: android, path: audo-android-arm64.apk, if-no-files-found: error, retention-days: 7}
+      - if: always()
+        run: bash .github/try/tell.sh ${{ job.status == 'success' && 'notice' || 'error' }}
 
   release:
     if: github.ref_type == 'tag'
