@@ -1,0 +1,74 @@
+# Builds the Linux and the Android app. A tag such as v0.1.0 also publishes them as a beta, with the tag's message as its notes.
+name: Build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'gate/**', 'server/**']
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the Flatpak
+        run: |
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --disable-rofiles-fuse --install-deps-from=flathub --state-dir=/tmp/state --repo=/tmp/repo /tmp/build linux/dev.audo.Audo.yml
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo /tmp/repo audo-linux-x86_64.flatpak dev.audo.Audo
+      - name: See if it starts
+        run: |
+          flatpak install -y --noninteractive ./audo-linux-x86_64.flatpak
+          code=0; xvfb-run -a dbus-run-session -- timeout 15 flatpak run dev.audo.Audo || code=$?
+          test $code = 124 # still running when its time was up
+      - uses: actions/upload-artifact@v7
+        with: {name: linux, path: audo-linux-x86_64.flatpak, if-no-files-found: error, retention-days: 7}
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version and get the key
+        if: github.ref_type == 'tag'
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          version=$(sed -n 's/^version = "\([0-9.]*\)".*/\1/p' Cargo.toml)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::The secret ANDROID_KEY is missing"; exit 1; }
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+          echo "ANDROID_KEY_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
+      - name: Build the APK
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64
+          rustup target add aarch64-linux-android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' > /dev/null
+          cd android && gradle --console=plain assembleRelease
+          mv build/outputs/apk/release/audo-release.apk ../audo-android-arm64.apk
+      - uses: actions/upload-artifact@v7
+        with: {name: android, path: audo-android-arm64.apk, if-no-files-found: error, retention-days: 7}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [linux, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {path: files, merge-multiple: true}
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME" # with its message
+          { git tag -l --format='%(contents)' "$GITHUB_REF_NAME"; cat .github/install.md; } > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Audo ${GITHUB_REF_NAME#v} beta" --notes-file notes.md files/*

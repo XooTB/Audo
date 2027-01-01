@@ -1,6 +1,6 @@
 [package]
 name = "audo-core"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "MPL-2.0"
 description = "Reads, recognises and catalogues audiobooks, and keeps devices in step. No playback, no UI."

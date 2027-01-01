@@ -1,6 +1,6 @@
 [package]
 name = "audo-server"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Keeps listening places, bookmarks and shelves in step between a person's devices."

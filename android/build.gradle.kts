@@ -9,6 +9,8 @@ plugins {
 
 val phone = "aarch64-linux-android"
 val generated = layout.buildDirectory.dir("generated/bridge")
+val version = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""").find(file("../Cargo.toml").readText())!!.groupValues.drop(1)
+val key = System.getenv("ANDROID_KEY_FILE") // only there for a release, else this computer's test key signs
 val target = File(System.getenv("CARGO_TARGET_DIR") ?: "$rootDir/../target")
 
 android {
@@ -19,14 +21,20 @@ android {
         applicationId = "dev.audo.audo"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = version.fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = version.joinToString(".")
         ndk { abiFilters += "arm64-v8a" } // shortcut: 64-bit phones only, add targets when someone has another one
     }
     buildFeatures { compose = true }
+    if (key != null) signingConfigs.create("release") {
+        storeFile = File(key)
+        storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+        keyAlias = "audo"
+        keyPassword = storePassword
+    }
     buildTypes {
         release {
-            signingConfig = signingConfigs["debug"] // shortcut: this computer's test key, a real one before anyone else gets the app
+            signingConfig = signingConfigs[if (key != null) "release" else "debug"]
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")

@@ -1,6 +1,5 @@
-# Flatpak recipe. NOT BUILT YET: flatpak-builder wasn't on the machine this was written on.
+# Flatpak recipe, built by .github/workflows/build.yml. By hand:
 #   flatpak-builder --user --install --force-clean build linux/dev.audo.Audo.yml
-# To check on the first build: that M4B (AAC) plays, that the keychain works, how folders are named in the settings.
 id: dev.audo.Audo
 runtime: org.gnome.Platform
 runtime-version: '50'
@@ -37,6 +36,7 @@ modules:
   - name: audo
     buildsystem: simple
     build-options:
+      env: {RUSTFLAGS: -L/app/lib} # where mpv is, which cargo doesn't look for by itself
       build-args: [--share=network] # shortcut: Flathub wants a list of all crates instead, needed before publishing there
     build-commands:
       - cargo build --release --locked -p audo-linux
