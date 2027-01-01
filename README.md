@@ -31,9 +31,11 @@ NDK 28.2. Gradle builds the core by itself.
 cd android
 gradle assembleRelease                                                 # build/outputs/apk/release/audo-release.apk
 adb install -r build/outputs/apk/release/audo-release.apk              # onto a phone with USB debugging
-gradle testDebugUnitTest                                               # no phone needed, but ffmpeg
-AUDO_BOOKS=/a/folder AUDO_SHOTS=/tmp/pictures gradle testDebugUnitTest --tests '*ScreensTest*'     # pictures of a real library
+sh ../server/test-db.sh gradle testDebugUnitTest                       # no phone needed, but ffmpeg and Postgres
+AUDO_BOOKS=/a/folder AUDO_SHOTS=/tmp/pictures sh ../server/test-db.sh gradle testDebugUnitTest --tests '*ScreensTest*'     # pictures of a real library
 ```
+
+`AUDO_SERVER` works as for the Linux app.
 
 It is signed with the test key of the computer that built it. An app from another computer has to be removed before it installs.
 

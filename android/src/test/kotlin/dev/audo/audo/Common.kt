@@ -13,7 +13,10 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.sun.jna.Function
 import java.io.File
+import java.net.ServerSocket
 import java.time.Duration
+import java.util.concurrent.TimeUnit
+import javax.crypto.spec.SecretKeySpec
 import org.robolectric.Shadows.shadowOf
 
 /** The real app and the real core, with a player that makes no sound and follows the test's clock. */
@@ -26,12 +29,19 @@ class TestAudo : Audo() {
     }
 
     /** The simulation can't hand over an open file either, so this opens the file behind the address by itself. */
-    override fun files() = object : PhoneFiles(contentResolver) {
+    public override fun files() = object : PhoneFiles(contentResolver) {
         override fun open(path: String): Int {
             val file = Storage.file(address(path))
             return if (file.exists()) Function.getFunction("c", "open").invokeInt(arrayOf<Any>(file.path, 0)) else super.open(path)
         }
     }
+
+    /** There is no key store in the simulation. */
+    override fun vault() = object : Vault(token) {
+        override fun key() = SecretKeySpec(ByteArray(16) { it.toByte() }, "AES")
+    }
+
+    val token get() = File(filesDir, "token")
 
     override fun player(): Player = FakePlayer { playback.book?.files?.map { it.duration }.orEmpty() }.also { fake = it }
 }
@@ -60,6 +70,38 @@ fun tone(file: File, seconds: Int, pitch: Int, vararg tags: String) {
     val process = ProcessBuilder(command).redirectErrorStream(true).start()
     val said = process.inputStream.bufferedReader().readText()
     check(process.waitFor() == 0) { said }
+}
+
+/** A real sync server on this computer. Needs the database that server/test-db.sh starts. */
+class TestServer : AutoCloseable {
+    private val at = "127.0.0.1:${ServerSocket(0).use { it.localPort }}"
+    val address = "http://$at"
+    private val log = File.createTempFile("audo-server", ".log")
+    private val process: Process
+
+    init {
+        val db = System.getenv("AUDO_TEST_DB").orEmpty()
+        check(db.isNotEmpty()) { "a Postgres to test with. Run it like this: sh ../server/test-db.sh gradle testDebugUnitTest" }
+        val command = ProcessBuilder("sh", "-c", "echo $$; exec \"$0\"", System.getProperty("audo.server")).redirectErrorStream(true).redirectOutput(log)
+        command.environment() += mapOf("AUDO_DB" to "$db dbname=postgres", "AUDO_LISTEN" to at)
+        process = command.start()
+        waitFor("the server") {
+            check(process.isAlive) { log.readText() }
+            "listening" in log.readText()
+        }
+    }
+
+    /** From the latest mail to this address. */
+    fun code(email: String): String? =
+        log.readText().substringAfterLast("To: $email\n", "").substringAfter("Your code is ", "").take(9).ifEmpty { null }
+
+    /** Still there, but it doesn't answer any more. */
+    fun hang(yes: Boolean) = check(ProcessBuilder("kill", if (yes) "-STOP" else "-CONT", log.readLines().first()).start().waitFor() == 0)
+
+    override fun close() {
+        process.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+        log.delete()
+    }
 }
 
 class FakePlayer(private val lengths: () -> List<Long>) : SimpleBasePlayer(Looper.getMainLooper()) {

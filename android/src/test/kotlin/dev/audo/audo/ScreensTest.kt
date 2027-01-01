@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -16,10 +17,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
+import dev.audo.core.signIn
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -114,6 +117,12 @@ class ScreensTest {
         screen.onNode(hasText("Chapter 3") and isSelectable()).performClick() // goes there and closes the list
         wait("the third chapter") { app.playback.now() in 200_000..201_000 }
         screen.onNode(isSelectable()).assertDoesNotExist()
+        screen.runOnUiThread { app.cloud.offer = Offer(app.playback.book!!.audioId, 130_000, "Chapter 2") }
+        screen.onNodeWithText("You listened on another device").assertIsDisplayed()
+        shoot("offer")
+        screen.onNodeWithText("Jump to Chapter 2").performClick()
+        assertTrue(app.playback.now() in 129_000..131_000)
+        screen.onNodeWithText("You listened on another device").assertDoesNotExist()
         screen.onNodeWithContentDescription("Back to the library").performClick()
         screen.onNodeWithContentDescription("Listening, 1").assertIsDisplayed()
 
@@ -122,6 +131,45 @@ class ScreensTest {
         shoot("settings")
         screen.onNodeWithContentDescription("Remove ${folder.root.path}").performClick()
         wait("no books") { !app.scanning && app.entries.none { !it.missing } }
+    }
+
+    @Test
+    fun account(): Unit = TestServer().use { server ->
+        wait("ready") { app.ready }
+        screen.onNodeWithContentDescription("Settings").performClick()
+        screen.onNodeWithText("Sign in or create account").performScrollTo().performClick()
+        screen.onNodeWithContentDescription("Email address").performTextInput("eve@example.org")
+        screen.onNodeWithContentDescription("Server address").performScrollTo().performTextInput(server.address)
+        screen.onNodeWithContentDescription("Password").performScrollTo().performTextInput("a guess")
+        screen.onNode(hasText("Sign in") and hasClickAction()).performScrollTo().performClick()
+        wait("the refusal") { app.cloud.problem != null }
+        screen.onNodeWithText("The email address or the password is wrong").assertExists()
+        shoot("sign-in")
+
+        screen.onNodeWithText("Create account or reset password").performScrollTo().performClick()
+        screen.onNodeWithText("The email address or the password is wrong").assertDoesNotExist()
+        screen.onNodeWithText("Send code").performClick()
+        wait("the code") { app.cloud.codeSentTo != null && server.code("eve@example.org") != null }
+        screen.onNodeWithContentDescription("Code from the email").performTextInput(server.code("eve@example.org")!!)
+        screen.onNodeWithContentDescription("New password, at least 8 characters").performScrollTo().performTextInput("correct horse")
+        shoot("new-password")
+        screen.onNodeWithText("Continue").performScrollTo().performClick()
+        wait("the account") { app.cloud.account != null }
+        wait("the devices") { app.cloud.devices.isNotEmpty() && !app.cloud.busy }
+        signIn(server.address, "eve@example.org", "correct horse", "Eve's desk")
+        screen.runOnUiThread { app.cloud.findDevices() }
+        wait("the other device") { app.cloud.devices.size == 2 && !app.cloud.busy }
+        screen.onNodeWithText("This phone").assertExists()
+        shoot("account")
+        screen.onNodeWithContentDescription("Sign out Eve's desk").performScrollTo().performClick()
+        wait("one device") { app.cloud.devices.size == 1 && !app.cloud.busy }
+        screen.onNodeWithContentDescription("Back").performClick()
+        screen.onNodeWithText("Manage", substring = true).performScrollTo()
+        shoot("settings-signed-in")
+        screen.onNodeWithText("Manage", substring = true).performClick()
+        screen.onNodeWithText("Sign out of this phone").performScrollTo().performClick()
+        wait("no account") { app.cloud.account == null }
+        wait("the form") { screen.onAllNodes(hasContentDescription("Password")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Pictures with real books, which are only read. */

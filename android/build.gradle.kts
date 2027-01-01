@@ -51,6 +51,8 @@ android {
             it.systemProperty("jna.library.path", "$target/debug")
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            it.systemProperty("audo.server", "$target/debug/audo-server")
+            it.environment("AUDO_TEST_DB", System.getenv("AUDO_TEST_DB") ?: "")
             it.environment("AUDO_SHOTS", System.getenv("AUDO_SHOTS") ?: "")
             it.environment("AUDO_BOOKS", System.getenv("AUDO_BOOKS") ?: "")
             it.maxHeapSize = "3g"
@@ -63,6 +65,12 @@ android {
 val coreHere = tasks.register<Exec>("coreHere") {
     workingDir = file("..")
     commandLine("cargo", "build", "-p", "audo-bridge", "--features", "cli")
+}
+
+/** The sync server, for the tests. */
+val serverHere = tasks.register<Exec>("serverHere") {
+    workingDir = file("..")
+    commandLine("cargo", "build", "-p", "audo-server")
 }
 
 val bindings = tasks.register<Exec>("bindings") {
@@ -93,6 +101,7 @@ val placeCore = tasks.register<Copy>("placeCore") {
 }
 
 tasks.named("preBuild") { dependsOn(bindings) }
+tasks.withType<Test>().configureEach { dependsOn(serverHere) }
 tasks.matching { it.name.matches(Regex("merge(Debug|Release)JniLibFolders")) }.configureEach { dependsOn(placeCore) }
 
 dependencies {

@@ -1,6 +1,7 @@
 package dev.audo.audo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun SettingsScreen(app: Audo, onBack: () -> Unit, onChoose: () -> Unit) {
+fun SettingsScreen(app: Audo, onBack: () -> Unit, onChoose: () -> Unit, onAccount: () -> Unit) {
     val ink = LocalInk.current
     Column(
         Modifier.fillMaxSize().background(ink.paper).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding(),
@@ -46,6 +47,20 @@ fun SettingsScreen(app: Audo, onBack: () -> Unit, onChoose: () -> Unit) {
             if (app.scanning) {
                 val (done, all) = app.progress
                 Words(if (all > 0) "Reading $done of $all files" else "Looking for books", Modifier.padding(top = 12.dp), color = ink.dim)
+            }
+
+            Words("Sync", Modifier.padding(top = 32.dp, bottom = 4.dp), 27.sp, 700)
+            if (app.cloud.account == null) {
+                Words("Keep your place, bookmarks and history in step on all your devices.", color = ink.dim)
+                Button(onAccount, Modifier.padding(top = 8.dp)) { Words("Sign in or create account", size = 16.sp, weight = 600) }
+            } else {
+                Row(Modifier.clickable(role = Role.Button, onClick = onAccount).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Words(app.cloud.owner.orEmpty(), size = 16.sp, weight = 600, lines = 2)
+                        Words(app.cloud.state(), color = ink.dim)
+                    }
+                    Words("Manage", Modifier.padding(horizontal = 12.dp), weight = 600)
+                }
             }
 
             Words("Skipping", Modifier.padding(top = 32.dp), 27.sp, 700)

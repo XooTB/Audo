@@ -429,3 +429,30 @@ fn all_at_once() {
     assert_eq!(desk.sessions(&mp3.audio_id).unwrap().len(), 100);
     assert_eq!(phone.bookmarks(&m4b).unwrap().len(), 100);
 }
+
+/// The way apps on phones take. The server's own tests cover what happens in the browser.
+#[test]
+fn back_from_google_through_a_link() {
+    use audo_server::store::{Store, hash};
+    let (dir, phone, _) = two_devices();
+    let at = dir.path("server.db");
+    let cloud = cloud(&at, "127.0.0.1:0", false);
+    let (url, secret) = cloud.server.google_link().unwrap();
+    let query = url.strip_prefix(&format!("{}/google/start?challenge=", cloud.server.address())).unwrap();
+    let challenge = query.strip_suffix("&back=audo%3Asignin").unwrap();
+    assert!(!url.contains(&secret));
+    let store = Store::open(&cloud::db::address(&cloud::database(&at)), 1 << 20).unwrap();
+    store.google("1", "ann@example.org").ok().unwrap();
+    let link = |code: &str| {
+        store.give_ticket("google-code", &hash(code), &format!("[\"{challenge}\",\"ann@example.org\"]"), 5).ok().unwrap();
+        format!("audo:signin?code={code}")
+    };
+    let good = link(&"a".repeat(64));
+    assert_eq!(cloud.server.google_back(&good, "another secret", "phone").unwrap_err(), Problem::WrongCode);
+    for no in ["audo:signin?error=cancelled", "audo:signin?code=1", "audo:signin", "audo:else?code=", "https://example.org"] {
+        assert_eq!(cloud.server.google_back(no, &secret, "phone").unwrap_err(), Problem::Cancelled, "{no}");
+    }
+    let who = cloud.server.google_back(&link(&"b".repeat(64)), &secret, "phone").unwrap();
+    assert_eq!(who.email, "ann@example.org");
+    phone.sync(&cloud.join(&phone, &who)).unwrap();
+}

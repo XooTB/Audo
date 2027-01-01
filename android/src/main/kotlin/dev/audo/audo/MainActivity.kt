@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,6 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -58,6 +62,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { Look { Screens(application as Audo) } }
+        if (savedInstanceState == null) back(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        back(intent)
+    }
+
+    /** From the browser, after signing in with Google. */
+    private fun back(intent: Intent) {
+        val app = application as Audo
+        val link = intent.data?.takeIf { it.scheme == "audo" } ?: return
+        if (app.failure == null) app.cloud.googleBack("$link")
     }
 
     override fun onStart() {
@@ -67,6 +84,7 @@ class MainActivity : ComponentActivity() {
         // Holds the service, which stays by itself once something plays.
         connection = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         app.rescanIfDue()
+        app.cloud.sync()
     }
 
     override fun onStop() {
@@ -76,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Screen { Library, Player, Settings }
+enum class Screen { Library, Player, Settings, Account }
 
 @Composable
 fun Screens(app: Audo) {
@@ -126,13 +144,29 @@ fun Screens(app: Audo) {
                         onPlayer = { screen = Screen.Player }, onSettings = { screen = Screen.Settings }, onChoose = choose,
                     )
                 Screen.Player -> PlayerScreen(app, { screen = Screen.Library }) { note = it }
-                Screen.Settings -> SettingsScreen(app, { screen = Screen.Library }, choose)
+                Screen.Settings -> SettingsScreen(app, { screen = Screen.Library }, choose) { screen = Screen.Account }
+                Screen.Account -> AccountScreen(app) { screen = Screen.Settings }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = if (screen == Screen.Player) 0.dp else 80.dp))
+        Column(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = if (screen == Screen.Player) 0.dp else 80.dp)) {
+            app.cloud.offer?.takeIf { it.audioId == app.playback.book?.audioId }?.let { Elsewhere(it, app.cloud) }
+            SnackbarHost(snackbar)
+        }
     }
     note?.let { mark -> NoteDialog(mark, { note = null }) { app.setNote(mark, it) } }
     away?.let { Away(it) { away = null } }
+}
+
+/** Stays until it is answered, as it may have come while nobody looked. */
+@Composable
+private fun Elsewhere(offer: Offer, cloud: Cloud) {
+    val paper = LocalInk.current.paper
+    Snackbar(
+        Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        action = { TextButton({ cloud.accept(offer) }) { Words("Jump to ${offer.chapter}", weight = 600, color = paper, lines = 1) } },
+        dismissAction = { IconTouch(Icons.close, "Stay here", { cloud.offer = null }) },
+        actionOnNewLine = true,
+    ) { Words("You listened on another device") }
 }
 
 /** Android's own folder picker. The permission lasts until it is taken back in the system's settings. */

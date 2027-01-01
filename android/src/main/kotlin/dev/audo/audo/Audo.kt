@@ -52,6 +52,8 @@ open class Audo : Application() {
         private set
     lateinit var bookPlayer: BookPlayer
         private set
+    lateinit var cloud: Cloud
+        private set
 
     /** Why nothing works, if the library can't be opened. */
     var failure by mutableStateOf<String?>(null)
@@ -98,6 +100,8 @@ open class Audo : Application() {
 
     protected open fun files(): Files = PhoneFiles(contentResolver)
 
+    protected open fun vault() = Vault(File(filesDir, "token"))
+
     @OptIn(UnstableApi::class)
     protected open fun player(): Player {
         // Exact places in MP3s of changing bitrate, at the price of reading up to them once.
@@ -118,13 +122,21 @@ open class Audo : Application() {
             return
         }
         playback = Playback(core, player(), ::say)
-        playback.onStop = { refresh() }
+        cloud = Cloud(this, core, playback, vault(), scope)
+        playback.beforePlay = cloud::beforePlay
+        playback.onStart = cloud::playing
+        playback.onPick = cloud::soon
+        playback.onStop = {
+            refresh()
+            cloud.sync()
+        }
         readSkips()
         bookPlayer = BookPlayer(playback) { skips }
         scope.launch {
             read()
             openLast { entries }
         }
+        cloud.restore()
     }
 
     /** Opens the book you listened to last, unless there is an open one. False if there is nothing to play. */
@@ -164,6 +176,7 @@ open class Audo : Application() {
             questions = q
             ready = true
             readLists()
+            cloud.soon()
         } catch (e: Trouble) {
             say("That didn't work: ${e.message}")
         }

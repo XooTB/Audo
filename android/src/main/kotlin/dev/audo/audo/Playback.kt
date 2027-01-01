@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import dev.audo.core.Book
 import dev.audo.core.Core
+import dev.audo.core.News
 import dev.audo.core.Trouble
 import kotlin.math.roundToInt
 
@@ -48,8 +49,19 @@ class Playback(private val core: Core, val player: Player, private val tell: (St
     /** Something the lock screen shows is different now. */
     var onChange: () -> Unit = {}
 
+    var onStart: () -> Unit = {}
+
     /** Listening stopped, so the lists are different now. */
     var onStop: () -> Unit = {}
+
+    /** A place or the speed was picked. */
+    var onPick: () -> Unit = {}
+
+    /** Runs what it is given, maybe a moment later: another device may have got further. */
+    var beforePlay: (() -> Unit) -> Unit = { it() }
+
+    /** Play was pressed and waits for that. */
+    private var starting = false
 
     private val main = Handler(player.applicationLooper)
     private val ticker = Runnable { tick() }
@@ -84,26 +96,45 @@ class Playback(private val core: Core, val player: Player, private val tell: (St
         onChange()
     }
 
+    /** Your place may be a different one now, as someone else signed in. */
+    fun reopen() {
+        val audioId = book?.audioId ?: return
+        try {
+            open(audioId)
+        } catch (e: Trouble) {
+            tell("The book can't be opened: ${e.message}")
+        }
+    }
+
     /** Takes over a new title or author while the book goes on. */
     fun showAs(new: Book) {
         book = book?.takeIf { it.audioId == new.audioId }?.copy(title = new.title, author = new.author) ?: return
         onChange()
     }
 
-    fun play() {
-        if (book == null || playing) return
-        begin()
-        if (player.playbackState == Player.STATE_IDLE) player.prepare()
-        player.play()
+    /** Calls `then` when it plays, or won't. */
+    fun play(then: () -> Unit = {}) {
+        if (book == null || playing || starting) return then()
+        starting = true
+        beforePlay {
+            if (starting) {
+                starting = false
+                begin()
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
+            }
+            then()
+        }
     }
 
     fun pause() {
+        starting = false
         if (playing) position = now()
         player.pause()
         if (playing) end()
     }
 
-    fun toggle() = if (playing) pause() else play()
+    fun toggle() = if (playing || starting) pause() else play()
 
     fun seek(to: Long) {
         val book = book ?: return
@@ -113,6 +144,16 @@ class Playback(private val core: Core, val player: Player, private val tell: (St
         player.volume = 1f // the sleep timer may have been fading
         if (sleep is Sleep.Chapter) sleep = Sleep.Chapter(book.chapterEnd(book.chapterAt(place)))
         go(place)
+        onPick()
+    }
+
+    /** Call when something arrived from other devices. Gives what that means, which is already done here. */
+    fun news(): News {
+        if (book == null) return News.Nothing
+        val news = saving { core.news(now(), playing) } ?: News.Nothing
+        if (news is News.Follow) go(news.position)
+        if (news is News.TakenOver) pause()
+        return news
     }
 
     fun skip(by: Long) = seek(now() + by)
@@ -136,6 +177,7 @@ class Playback(private val core: Core, val player: Player, private val tell: (St
         player.setPlaybackSpeed(speed.toFloat())
         saving { core.setSpeed(speed) }
         onChange()
+        onPick()
     }
 
     fun sleepIn(minutes: Int) = sleepWith(Sleep.Time(minutes * 60_000L))
@@ -181,6 +223,7 @@ class Playback(private val core: Core, val player: Player, private val tell: (St
         main.removeCallbacks(ticker)
         main.postDelayed(ticker, TICK)
         onChange()
+        onStart()
     }
 
     private fun end() {

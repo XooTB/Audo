@@ -240,7 +240,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 - **The Android app has never run on a phone.** Its tests run on the computer, with the real core but a stand-in for the phone's audio. Sound, seek accuracy, Bluetooth, calls, battery and the speeds of section 8 are unknown until it does.
 
 **Not built yet**
-- On Android: account and syncing, shelves, statistics, changing a book's details, telling joined copies apart, and any speed besides the nine in the menu.
+- On Android: shelves, statistics, changing a book's details, telling joined copies apart, and any speed besides the nine in the menu.
 - An address for Open Library to write to. It asks frequent users for one, and allows them more requests. It needs a public address first.
 - Translations. All texts are plain English in the code.
 
@@ -267,10 +267,14 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 | Folders on Android | Android's own folder picker, for the phone's storage and its card. No permission to see all files | The Play Store hardly allows that one, and nobody has to trust the app with everything |
 | Files on Android | The core gets names from the app and reads the open files itself | One reader for all platforms |
 | Lock screen, headphones | Show the current chapter as if it were the whole track. "Next" and "previous" change the chapter | A 20-hour line can't be aimed at |
+| The token on Android | In a file, sealed with a key from the phone's key store | Android has no keychain for apps, only for keys |
+| Google sign-in on Android | The browser comes back through the link `audo:signin`. On computers the app listens on a local port | Android may stop or close the app while the browser is open |
+| "Jump to…" on Android | Stays until it is answered | It may come while the phone is in a pocket |
 | Typeface | Adwaita Sans, under the open OFL licence | Neutral, and good with numbers |
 | Needs | GTK 4.16 and libadwaita 1.7. Older systems use the Flatpak. On Android a 64-bit phone | Released in 2024 and 2025 |
 
 **Known limits**
+- On Android, what couldn't be sent while offline goes out the next time the app is opened or plays, not as soon as the network is back.
 - `.cue` files are ignored.
 - Searching 1,000 books took 27 ms for the slowest key on 31 December 2026, on a fast desktop. A slow computer may miss the target of 50 ms: nearly all of it is GTK drawing the covers.
 - After a restore, devices that were signed out, old passwords and deleted accounts since the backup are back.

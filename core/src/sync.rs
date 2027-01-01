@@ -199,12 +199,33 @@ impl Server {
         self.ask("POST", "/v1/signin", None, Some(json!({ "email": email, "password": password, "device": device })))
     }
 
+    /// For apps that the browser can open again through a link. Gives the address to open in the browser
+    /// and a secret to keep until `google_back`.
+    pub fn google_link(&self) -> Done<(String, String)> {
+        let secret = [random()?, random()?].concat();
+        Ok((self.google_start(&secret, "audo%3Asignin"), secret))
+    }
+
+    /// `link` is what the app was opened with.
+    pub fn google_back(&self, link: &str, secret: &str, device: &str) -> Done<SignedIn> {
+        let code = link.strip_prefix("audo:signin?").and_then(google_code).ok_or(Problem::Cancelled)?;
+        self.google_finish(code, secret, device)
+    }
+
+    fn google_start(&self, secret: &str, back: &str) -> String {
+        let challenge = blake3::hash(secret.as_bytes()).to_hex();
+        format!("{}/google/start?challenge={challenge}&back={back}", self.address)
+    }
+
+    fn google_finish(&self, code: &str, secret: &str, device: &str) -> Done<SignedIn> {
+        self.ask("POST", "/v1/google", None, Some(json!({ "code": code, "secret": secret, "device": device })))
+    }
+
     pub fn google(&self) -> Done<Google> {
         let secret = [random()?, random()?].concat();
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| Problem::Other(e.to_string()))?;
         let port = listener.local_addr().map_err(|e| Problem::Other(e.to_string()))?.port();
-        let challenge = blake3::hash(secret.as_bytes()).to_hex();
-        let url = format!("{}/google/start?challenge={challenge}&back=http%3A%2F%2F127.0.0.1%3A{port}%2F", self.address);
+        let url = self.google_start(&secret, &format!("http%3A%2F%2F127.0.0.1%3A{port}%2F"));
         Ok(Google { url, secret, listener })
     }
 }
@@ -225,10 +246,13 @@ impl Google {
             };
             let Some(answer) = answer_browser(stream) else { continue };
             let code = answer.ok_or(Problem::Cancelled)?;
-            let body = json!({ "code": code, "secret": self.secret, "device": device });
-            return server.ask("POST", "/v1/google", None, Some(body));
+            return server.google_finish(&code, &self.secret, device);
         }
     }
+}
+
+fn google_code(query: &str) -> Option<&str> {
+    query.strip_prefix("code=").filter(|c| c.len() == 64 && c.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// The code the browser brings, none if the person said no. Nothing for other requests, such as for an icon.
@@ -238,7 +262,7 @@ fn answer_browser(mut stream: std::net::TcpStream) -> Option<Option<String>> {
     let mut line = String::new();
     BufReader::new(std::io::Read::take(&stream, 4096)).read_line(&mut line).ok()?;
     let query = line.strip_prefix("GET /?")?.split(' ').next()?;
-    let code = query.strip_prefix("code=").filter(|c| c.len() == 64 && c.bytes().all(|b| b.is_ascii_hexdigit()));
+    let code = google_code(query);
     let answer = match code {
         Some(code) => Some(code.to_string()),
         None if query.starts_with("error=") => None,

@@ -15,6 +15,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 
 /** Keeps the sound going without the app on screen, and answers the lock screen, headsets and cars. */
 @OptIn(UnstableApi::class)
@@ -118,8 +119,9 @@ class BookPlayer(private val playback: Playback, private val skips: () -> Pair<I
             .build()
     }
 
-    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> = done {
-        if (playWhenReady) playback.play() else playback.pause()
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (!playWhenReady) return done { playback.pause() }
+        return SettableFuture.create<Unit>().also { started -> playback.play { started.set(Unit) } }
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> = done {

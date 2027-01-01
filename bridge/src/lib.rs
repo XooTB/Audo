@@ -51,6 +51,44 @@ pub struct Item {
     pub modified: i64,
 }
 
+/// Why something with the server didn't work. Its message is for people.
+#[derive(Debug, uniffi::Error)]
+#[uniffi(flat_error)]
+pub enum Refusal {
+    Offline,
+    /// This device was signed out, here or from another one.
+    SignedOut,
+    Other(core::Problem),
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Refusal::Offline => core::Problem::Offline.fmt(f),
+            Refusal::SignedOut => core::Problem::SignedOut.fmt(f),
+            Refusal::Other(problem) => problem.fmt(f),
+        }
+    }
+}
+
+impl From<core::Problem> for Refusal {
+    fn from(problem: core::Problem) -> Self {
+        match problem {
+            core::Problem::Offline => Refusal::Offline,
+            core::Problem::SignedOut => Refusal::SignedOut,
+            other => Refusal::Other(other),
+        }
+    }
+}
+
+impl From<core::Error> for Refusal {
+    fn from(e: core::Error) -> Self {
+        core::Problem::from(e).into()
+    }
+}
+
+type Answer<T> = Result<T, Refusal>;
+
 struct Reach(Arc<dyn Files>);
 
 fn io(e: Trouble) -> std::io::Error {
@@ -224,12 +262,119 @@ impl From<core::Copy> for Copy {
     }
 }
 
+/// What listening on another device means for this one.
+#[derive(uniffi::Enum)]
+pub enum News {
+    Nothing,
+    /// Nothing is playing, so go there.
+    Follow {
+        position: i64,
+    },
+    /// It plays there now, so stop here.
+    TakenOver,
+    /// It got here, but going there unasked would be wrong.
+    Offer {
+        position: i64,
+    },
+}
+
+/// Where people get an account, unless they name a server of their own.
+// shortcut: set when building, until the public server has an address.
+const SERVER: Option<&str> = option_env!("AUDO_SERVER");
+
+/// Someone who just proved who they are.
+#[derive(uniffi::Record)]
+pub struct SignedIn {
+    pub server: String,
+    /// Belongs in the system's keychain.
+    pub token: String,
+    /// The same person always has the same one.
+    pub person: String,
+    pub email: String,
+}
+
+fn signed_in(server: &core::Server, who: core::SignedIn) -> SignedIn {
+    SignedIn { server: server.address().into(), token: who.token, person: who.account, email: who.email }
+}
+
+/// Mails a code, for a new account or a new password. This and all below waits for the network, so call it aside.
+#[uniffi::export]
+pub fn send_code(server: &str, email: &str) -> Answer<()> {
+    Ok(core::Server::new(server)?.send_code(email)?)
+}
+
+#[uniffi::export]
+pub fn set_password(server: &str, email: &str, code: &str, password: &str, device: &str) -> Answer<SignedIn> {
+    let server = core::Server::new(server)?;
+    Ok(signed_in(&server, server.set_password(email, code, password, device)?))
+}
+
+#[uniffi::export]
+pub fn sign_in(server: &str, email: &str, password: &str, device: &str) -> Answer<SignedIn> {
+    let server = core::Server::new(server)?;
+    Ok(signed_in(&server, server.sign_in(email, password, device)?))
+}
+
+#[derive(uniffi::Record)]
+pub struct Device {
+    pub id: i64,
+    pub name: String,
+    pub seen_at: i64,
+    /// The one asking.
+    pub this: bool,
+}
+
+/// An account on a server. Everything here waits for the network, so call it aside.
+#[derive(uniffi::Object)]
+pub struct Account {
+    path: PathBuf,
+    account: core::Account,
+}
+
+#[uniffi::export]
+impl Account {
+    /// Sends what changed here and takes in what changed elsewhere. True if there was any of that.
+    pub fn sync(&self) -> Answer<bool> {
+        Ok(Library::open(&self.path)?.sync(&self.account)?)
+    }
+
+    /// Waits up to a minute for something to change elsewhere, and takes it in.
+    pub fn listen(&self) -> Answer<bool> {
+        Ok(Library::open(&self.path)?.listen(&self.account)?)
+    }
+
+    pub fn devices(&self) -> Answer<Vec<Device>> {
+        let device = |d: core::Device| Device { id: d.id, name: d.name, seen_at: d.seen_at, this: d.this };
+        Ok(self.account.devices()?.into_iter().map(device).collect())
+    }
+
+    pub fn remove_device(&self, id: i64) -> Answer<()> {
+        Ok(self.account.remove_device(id)?)
+    }
+
+    pub fn sign_out(&self) -> Answer<()> {
+        Ok(self.account.sign_out()?)
+    }
+
+    /// Everything the server knows about the person, as text to save.
+    pub fn export(&self) -> Answer<String> {
+        Ok(self.account.export()?)
+    }
+
+    /// Deletes everything on the server. This device keeps its history.
+    pub fn delete_everything(&self) -> Answer<()> {
+        Ok(Library::open(&self.path)?.delete_account(&self.account)?)
+    }
+}
+
 /// The open book, and the session being recorded.
 struct Open {
     book: core::Book,
     listening: Option<Listening>,
     /// The place was picked by hand since the last listening.
     picked: Option<Listening>,
+    /// When the latest listening ended that the place here takes into account.
+    seen: i64,
 }
 
 #[derive(uniffi::Object)]
@@ -340,9 +485,9 @@ impl Core {
     pub fn open(&self, audio_id: &str) -> Done<Opened> {
         let lib = lock(&self.lib);
         let book = lib.book(audio_id)?;
-        let position = lib.resume(&book)?.map_or(0, |r| r.position_ms);
+        let (position, seen) = lib.resume(&book)?.map_or((0, 0), |r| (r.position_ms, r.ended_at));
         let opened = Opened { book: Book::from(&book), position: position as i64, speed: lib.speed(audio_id)? };
-        *lock(&self.open) = Some(Open { book, listening: None, picked: None });
+        *lock(&self.open) = Some(Open { book, listening: None, picked: None, seen });
         Ok(opened)
     }
 
@@ -351,8 +496,11 @@ impl Core {
         self.with_open(|lib, open| {
             let mut from = position as u64;
             // Still where the last session ended? Then step back a little, or start over at the end.
-            if let Some(resume) = lib.resume(&open.book)?.filter(|r| r.place_ms.abs_diff(from) < 1000) {
-                from = resume.position_ms;
+            if let Some(resume) = lib.resume(&open.book)? {
+                if resume.place_ms.abs_diff(from) < 1000 {
+                    from = resume.position_ms;
+                }
+                open.seen = resume.ended_at;
             }
             open.picked = None;
             open.listening = Some(lib.start_listening(&open.book, from)?);
@@ -373,9 +521,29 @@ impl Core {
 
     /// Call when playback stops.
     pub fn stop(&self, position: i64) -> Done<()> {
-        self.with_open(|lib, open| match open.listening.take() {
-            Some(listening) => lib.stop_listening(listening, &open.book, position as u64),
-            None => Ok(()),
+        self.with_open(|lib, open| {
+            if let Some(listening) = open.listening.take() {
+                lib.stop_listening(listening, &open.book, position as u64)?;
+                open.seen = lib.resume(&open.book)?.map_or(0, |r| r.ended_at);
+            }
+            Ok(())
+        })
+    }
+
+    /// Call when something arrived from other devices, with the place here.
+    pub fn news(&self, position: i64, playing: bool) -> Done<News> {
+        const FAR_MS: u64 = 60_000;
+        self.with_open(|lib, open| {
+            let Some(there) = lib.newer(&open.book, open.seen)? else { return Ok(News::Nothing) };
+            open.seen = there.ended_at;
+            if open.listening.as_ref().is_some_and(|l| there.playing && there.started_at > l.started_at()) {
+                return Ok(News::TakenOver);
+            }
+            if !playing && open.picked.is_none() {
+                return Ok(News::Follow { position: there.position_ms as i64 });
+            }
+            let far = there.place_ms.abs_diff(position as u64) > FAR_MS;
+            Ok(if far { News::Offer { position: there.place_ms as i64 } } else { News::Nothing })
         })
     }
 
@@ -429,5 +597,80 @@ impl Core {
             };
             Ok(sessions.iter().filter(|s| s.listened_ms > 0).take(100).map(stop).collect())
         })
+    }
+
+    /// The address of whoever's history this is, also after signing out.
+    pub fn owner(&self) -> Option<String> {
+        lock(&self.lib).owner()
+    }
+
+    /// The address to suggest for signing in, if there is one.
+    pub fn suggested_server(&self) -> Option<String> {
+        lock(&self.lib).setting("last_server").or(SERVER.map(Into::into))
+    }
+
+    /// Whether a server of one's own is the exception.
+    pub fn has_public_server(&self) -> bool {
+        SERVER.is_some()
+    }
+
+    /// Whether someone is signed in, as far as this device knows.
+    pub fn expects_account(&self) -> bool {
+        lock(&self.lib).setting("server").is_some()
+    }
+
+    /// The account of last time, with the token the app kept.
+    pub fn account(&self, token: String) -> Option<Arc<Account>> {
+        let lib = lock(&self.lib);
+        let server = core::Server::new(&lib.setting("server")?).ok()?;
+        Some(Arc::new(Account { path: self.path.clone(), account: lib.account(server, token)? }))
+    }
+
+    /// Call after signing in, and while nothing plays. Then open the book again: the history may be someone else's now.
+    pub fn signed_in(&self, who: SignedIn) -> Answer<Arc<Account>> {
+        let lib = lock(&self.lib);
+        let server = core::Server::new(&who.server)?;
+        lib.signed_in(&core::SignedIn { token: who.token.clone(), account: who.person.clone(), email: who.email })?;
+        for key in ["server", "last_server"] {
+            lib.set_setting(key, Some(server.address()))?;
+        }
+        let account = core::Account { server, token: who.token, person: who.person };
+        Ok(Arc::new(Account { path: self.path.clone(), account }))
+    }
+
+    /// What was listened to stays on this device.
+    pub fn forget_account(&self) -> Done<()> {
+        Ok(lock(&self.lib).set_setting("server", None)?)
+    }
+
+    /// Whether something changed here that the server doesn't know yet.
+    pub fn has_unsent(&self) -> Done<bool> {
+        Ok(lock(&self.lib).has_unsent()?)
+    }
+
+    /// Starts signing in with Google: gives the address to open in the browser. Waits for the network.
+    pub fn google(&self, server: &str) -> Answer<String> {
+        let server = core::Server::new(server)?;
+        if !server.has_google()? {
+            return Err(core::Problem::Other("This server doesn't offer Google".into()).into());
+        }
+        let (url, secret) = server.google_link()?;
+        // Kept in the library, as the system may close the app while the browser is open.
+        lock(&self.lib).set_setting("google", Some(&format!("{secret} {}", server.address())))?;
+        Ok(url)
+    }
+
+    /// The browser opened the app with this link. Waits for the network.
+    pub fn google_back(&self, link: &str, device: &str) -> Answer<SignedIn> {
+        let started = {
+            let lib = lock(&self.lib);
+            let started = lib.setting("google");
+            lib.set_setting("google", None)?; // it works only once
+            started
+        };
+        let started = started.ok_or(core::Problem::Cancelled)?;
+        let (secret, address) = started.split_once(' ').ok_or(core::Problem::Cancelled)?;
+        let server = core::Server::new(address)?;
+        Ok(signed_in(&server, server.google_back(link, secret, device)?))
     }
 }
