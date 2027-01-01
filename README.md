@@ -37,7 +37,8 @@ AUDO_BOOKS=/a/folder AUDO_SHOTS=/tmp/pictures sh ../server/test-db.sh gradle tes
 
 `AUDO_SERVER` works as for the Linux app.
 
-It is signed with the test key of the computer that built it. An app from another computer has to be removed before it installs.
+It is signed with the test key of the computer that built it. An app from another computer, or from a release, has to be
+removed before it installs.
 
 ## Server
 
@@ -47,6 +48,18 @@ AUDO_DB=postgres://… cargo run --release -p audo-server     # on 127.0.0.1:808
 
 Its settings are listed at the top of [main.rs](server/src/main.rs). Files for putting it online are in
 [server/deploy](server/deploy).
+
+## Releases
+
+```sh
+sh android/key.sh                      # once: makes the key that signs the Android app and gives it to GitHub, through gh
+sh release.sh 0.2.0                    # sets the version of all apps, commits and tags it, and says how to publish
+sh release.sh 0.2.0 "What is new"      # with notes of your own instead of the list of commits
+```
+
+Once the tag is on GitHub, the two apps are built and appear under [Releases](https://github.com/XooTB/Audo/releases)
+as a beta. Keep a copy of the key's folder: phones only update an app signed with the same key.
+Make the tag here and push it like any other work: the gate removes tags from GitHub that it doesn't have itself.
 
 ## Tests
 

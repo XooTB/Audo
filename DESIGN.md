@@ -183,6 +183,7 @@ Each step is finished before the next begins.
 7. **Public launch.** Final name, domain, stores, open sign-up.
 
 **Releases:** Flatpak and AUR for Linux; GitHub, then Play Store for Android; Microsoft Store and GitHub for Windows.
+All apps share one version, in `Cargo.toml`. `release.sh` raises it and makes the tag, and GitHub builds and publishes what is tagged.
 
 ## 11. Still unknown
 
@@ -204,6 +205,9 @@ Needed before the server goes live:
 - The domain you own
 - An account with an email-sending service. Fly and Neon are there.
 - A Google Cloud project for Google sign-in
+
+Needed before the first release on GitHub:
+- The key that signs the Android app: `sh android/key.sh`, and a copy of it somewhere safe
 
 Needed before store releases:
 - An Android developer account, which asks for ID and a fee, and 12 testers for 14 days for the Play Store
@@ -235,8 +239,7 @@ Steps 1, 3 and 4 were built without the owner at hand, so these choices are stil
 - **The look isn't approved yet.** The first version was turned down on 31 December 2026: loud blocks of accent colour, an empty sidebar and small covers. Section 7 describes the second.
 - The gate is installed and publishes to github.com/XooTB/Audo, which is public, since 1 January 2027. The GitHub rulesets of section 14 are still to be added: until then an agent could push around the gate with the owner's SSH key.
 - The server runs at audo.fly.dev since 1 January 2027, for trying out. The owner's account works there. Two devices haven't been tried against it yet, only in the tests. Without an email service, codes are only in the server's log.
-- The Flatpak recipe has never been used.
-
+- The Flatpak is built and started on GitHub with every change, but nobody has used it yet. No release has been published.
 - **The Android app has never run on a phone.** Its tests run on the computer, with the real core but a stand-in for the phone's audio. Sound, seek accuracy, Bluetooth, calls, battery and the speeds of section 8 are unknown until it does.
 
 **Not built yet**
